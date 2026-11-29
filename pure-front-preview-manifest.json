@@ -1,0 +1,19 @@
+{
+  "source": "D:\\personal_project\\Huggable\\frontend\\app\\output\\preview-v8-symmetric-back-20261126",
+  "target": "D:\\personal_project\\Huggable\\frontend\\app\\output\\preview-v11-gaze-touch-record-20261127",
+  "front_asset": "D:\\personal_project\\Huggable\\frontend\\app\\output\\preview-v11-gaze-touch-record-20261127\\assets\\hugpet-pure-front-anchor.webp",
+  "front_sha256": "21a454e5aa673f9911bccac7ad32cb66a7f7ed67775f87d003c8c65f3393926a",
+  "pom_fix_asset": "D:\\personal_project\\Huggable\\frontend\\app\\output\\preview-v11-gaze-touch-record-20261127\\assets\\hugpet-pure-front-pom-fix.png",
+  "pom_fix_sha256": "587e14becde92f2c946d848fa4a149c23fcbe195b205fead675176467c46cef1",
+  "top_pom_count": 2,
+  "gaze_tones": [
+    "amber-focus",
+    "lavender-calm",
+    "mint-curious"
+  ],
+  "horizontal_rotation_threshold_px": 14,
+  "gaze_visible_angle_range": "-76..76 degrees around front; hidden on back",
+  "touch_record_limit": 24,
+  "behavior": "Front tap follows touch without rotating; 14px horizontal threshold enters the v8 turntable; gaze color iterates amber/lavender/mint and touch samples are saved locally",
+  "formal_baseline_modified": false
+}

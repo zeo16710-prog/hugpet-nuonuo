@@ -1,0 +1,3291 @@
+{
+  "baseline": "D:\\personal_project\\Huggable\\frontend\\app\\output\\preview-v74-full-iris-edge-coverage-20261129",
+  "output": "D:\\personal_project\\Huggable\\frontend\\app\\output\\preview-v75-unified-white-light-20261129",
+  "scope": "Lighting only: 180 rotation frame pixels and service-worker cache name.",
+  "untouched": [
+    "index.html",
+    "front asset",
+    "eyes and iris implementation",
+    "heart/star expressions",
+    "layout, scale, timing, gestures and interaction logic"
+  ],
+  "target_p75_rgb": [
+    234.0,
+    212.0,
+    197.0
+  ],
+  "before_range_p75_rgb": {
+    "min": [
+      228.0,
+      205.0,
+      190.0
+    ],
+    "max": [
+      238.0,
+      217.0,
+      204.0
+    ]
+  },
+  "after_range_p75_rgb": {
+    "min": [
+      232.0,
+      211.0,
+      196.0
+    ],
+    "max": [
+      235.0,
+      214.0,
+      198.0
+    ]
+  },
+  "frames": [
+    {
+      "file": "frame-000.webp",
+      "before_p75_rgb": [
+        238.0,
+        217.0,
+        204.0
+      ],
+      "correction_rgb": [
+        -3.5,
+        -4.0,
+        -6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        213.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-001.webp",
+      "before_p75_rgb": [
+        237.0,
+        215.0,
+        202.0
+      ],
+      "correction_rgb": [
+        -3.0,
+        -3.5,
+        -5.5
+      ],
+      "after_p75_rgb": [
+        233.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-002.webp",
+      "before_p75_rgb": [
+        236.0,
+        215.0,
+        202.0
+      ],
+      "correction_rgb": [
+        -2.25,
+        -3.0,
+        -5.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-003.webp",
+      "before_p75_rgb": [
+        236.0,
+        215.0,
+        202.0
+      ],
+      "correction_rgb": [
+        -2.0,
+        -2.75,
+        -4.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        211.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-004.webp",
+      "before_p75_rgb": [
+        236.0,
+        214.0,
+        200.0
+      ],
+      "correction_rgb": [
+        -2.0,
+        -2.0,
+        -3.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-005.webp",
+      "before_p75_rgb": [
+        236.0,
+        213.0,
+        200.0
+      ],
+      "correction_rgb": [
+        -2.0,
+        -1.5,
+        -3.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-006.webp",
+      "before_p75_rgb": [
+        236.0,
+        214.0,
+        200.0
+      ],
+      "correction_rgb": [
+        -1.75,
+        -1.5,
+        -3.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-007.webp",
+      "before_p75_rgb": [
+        235.0,
+        213.0,
+        200.0
+      ],
+      "correction_rgb": [
+        -1.25,
+        -1.0,
+        -2.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-008.webp",
+      "before_p75_rgb": [
+        235.0,
+        212.0,
+        199.0
+      ],
+      "correction_rgb": [
+        -0.75,
+        -0.25,
+        -2.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-009.webp",
+      "before_p75_rgb": [
+        234.0,
+        212.0,
+        199.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        0.25,
+        -1.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-010.webp",
+      "before_p75_rgb": [
+        234.0,
+        211.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.0,
+        0.75,
+        -1.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-011.webp",
+      "before_p75_rgb": [
+        234.0,
+        211.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.0,
+        1.0,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-012.webp",
+      "before_p75_rgb": [
+        234.0,
+        211.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.25,
+        1.0,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        233.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-013.webp",
+      "before_p75_rgb": [
+        233.0,
+        211.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.5,
+        1.25,
+        -0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        211.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-014.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.25,
+        1.75,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-015.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-016.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-017.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        2.0,
+        1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-018.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        -1.0,
+        1.75,
+        0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-019.webp",
+      "before_p75_rgb": [
+        236.0,
+        211.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.75,
+        1.25,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-020.webp",
+      "before_p75_rgb": [
+        236.0,
+        211.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.75,
+        1.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-021.webp",
+      "before_p75_rgb": [
+        235.0,
+        211.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.5,
+        1.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-022.webp",
+      "before_p75_rgb": [
+        236.0,
+        211.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.5,
+        1.25,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-023.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        -1.25,
+        1.75,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-024.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.0,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-025.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        -0.75,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-026.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-027.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-028.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-029.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-030.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-031.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-032.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-033.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.25,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-034.webp",
+      "before_p75_rgb": [
+        233.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.75,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-035.webp",
+      "before_p75_rgb": [
+        233.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        1.0,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-036.webp",
+      "before_p75_rgb": [
+        233.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        1.0,
+        2.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-037.webp",
+      "before_p75_rgb": [
+        233.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        1.0,
+        1.75,
+        -0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-038.webp",
+      "before_p75_rgb": [
+        233.0,
+        211.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.5,
+        1.5,
+        -0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-039.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        -0.5,
+        1.75,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-040.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        -1.0,
+        1.75,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-041.webp",
+      "before_p75_rgb": [
+        235.0,
+        211.0,
+        198.0
+      ],
+      "correction_rgb": [
+        -0.75,
+        1.5,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-042.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        1.75,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-043.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-044.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        1.5,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-045.webp",
+      "before_p75_rgb": [
+        235.0,
+        212.0,
+        198.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        1.25,
+        -0.5
+      ],
+      "after_p75_rgb": [
+        235.0,
+        213.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-046.webp",
+      "before_p75_rgb": [
+        233.0,
+        209.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.25,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        233.0,
+        211.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-047.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.5,
+        2.5,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-048.webp",
+      "before_p75_rgb": [
+        233.0,
+        209.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.5,
+        2.5,
+        -0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-049.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.5,
+        2.5,
+        -0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-050.webp",
+      "before_p75_rgb": [
+        233.0,
+        209.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.75,
+        3.0,
+        -0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-051.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.75,
+        3.5,
+        -0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-052.webp",
+      "before_p75_rgb": [
+        234.0,
+        209.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.25,
+        3.25,
+        -0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-053.webp",
+      "before_p75_rgb": [
+        234.0,
+        209.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.0,
+        3.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-054.webp",
+      "before_p75_rgb": [
+        234.0,
+        209.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.0,
+        3.0,
+        1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-055.webp",
+      "before_p75_rgb": [
+        234.0,
+        209.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.25,
+        3.25,
+        1.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-056.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        0.75,
+        3.75,
+        1.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-057.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.0,
+        4.0,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-058.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.0,
+        4.0,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-059.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.0,
+        3.75,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-060.webp",
+      "before_p75_rgb": [
+        233.0,
+        209.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.25,
+        3.5,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-061.webp",
+      "before_p75_rgb": [
+        232.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        2.0,
+        4.0,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-062.webp",
+      "before_p75_rgb": [
+        231.0,
+        207.0,
+        195.0
+      ],
+      "correction_rgb": [
+        2.75,
+        4.75,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-063.webp",
+      "before_p75_rgb": [
+        231.0,
+        207.0,
+        195.0
+      ],
+      "correction_rgb": [
+        2.5,
+        5.0,
+        1.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-064.webp",
+      "before_p75_rgb": [
+        233.0,
+        207.0,
+        196.0
+      ],
+      "correction_rgb": [
+        1.5,
+        5.0,
+        1.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-065.webp",
+      "before_p75_rgb": [
+        233.0,
+        207.0,
+        196.0
+      ],
+      "correction_rgb": [
+        1.25,
+        5.25,
+        1.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-066.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.75,
+        5.75,
+        1.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-067.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        195.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        2.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-068.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        194.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        2.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-069.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        194.0
+      ],
+      "correction_rgb": [
+        1.75,
+        5.75,
+        3.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-070.webp",
+      "before_p75_rgb": [
+        233.0,
+        207.0,
+        194.0
+      ],
+      "correction_rgb": [
+        1.5,
+        5.5,
+        3.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-071.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        1.75,
+        5.75,
+        3.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-072.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        4.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-073.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        4.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-074.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        3.0,
+        6.0,
+        4.5
+      ],
+      "after_p75_rgb": [
+        235.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-075.webp",
+      "before_p75_rgb": [
+        228.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        4.0,
+        6.0,
+        5.0
+      ],
+      "after_p75_rgb": [
+        232.0,
+        211.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-076.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        3.25,
+        6.25,
+        4.75
+      ],
+      "after_p75_rgb": [
+        235.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-077.webp",
+      "before_p75_rgb": [
+        231.0,
+        205.0,
+        192.0
+      ],
+      "correction_rgb": [
+        2.5,
+        6.5,
+        4.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-078.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        192.0
+      ],
+      "correction_rgb": [
+        2.5,
+        6.5,
+        5.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-079.webp",
+      "before_p75_rgb": [
+        231.0,
+        205.0,
+        191.0
+      ],
+      "correction_rgb": [
+        2.75,
+        6.75,
+        5.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-080.webp",
+      "before_p75_rgb": [
+        231.0,
+        205.0,
+        192.0
+      ],
+      "correction_rgb": [
+        2.75,
+        6.75,
+        5.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-081.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        190.0
+      ],
+      "correction_rgb": [
+        2.25,
+        6.25,
+        6.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-082.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.75,
+        6.0,
+        6.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-083.webp",
+      "before_p75_rgb": [
+        233.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.25,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-084.webp",
+      "before_p75_rgb": [
+        233.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.0,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-085.webp",
+      "before_p75_rgb": [
+        233.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.25,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-086.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.75,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-087.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-088.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.25,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-089.webp",
+      "before_p75_rgb": [
+        232.0,
+        205.0,
+        191.0
+      ],
+      "correction_rgb": [
+        2.25,
+        6.0,
+        5.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        211.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-090.webp",
+      "before_p75_rgb": [
+        231.0,
+        208.0,
+        193.0
+      ],
+      "correction_rgb": [
+        2.5,
+        5.5,
+        5.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        214.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-091.webp",
+      "before_p75_rgb": [
+        232.0,
+        205.0,
+        191.0
+      ],
+      "correction_rgb": [
+        2.25,
+        6.0,
+        5.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        211.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-092.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.25,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-093.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-094.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.75,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-095.webp",
+      "before_p75_rgb": [
+        233.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.25,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-096.webp",
+      "before_p75_rgb": [
+        233.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.0,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-097.webp",
+      "before_p75_rgb": [
+        233.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.25,
+        6.0,
+        6.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-098.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        191.0
+      ],
+      "correction_rgb": [
+        1.75,
+        6.0,
+        6.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-099.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        190.0
+      ],
+      "correction_rgb": [
+        2.25,
+        6.25,
+        6.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-100.webp",
+      "before_p75_rgb": [
+        231.0,
+        205.0,
+        192.0
+      ],
+      "correction_rgb": [
+        2.75,
+        6.75,
+        5.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-101.webp",
+      "before_p75_rgb": [
+        231.0,
+        205.0,
+        191.0
+      ],
+      "correction_rgb": [
+        2.75,
+        6.75,
+        5.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-102.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        192.0
+      ],
+      "correction_rgb": [
+        2.5,
+        6.5,
+        5.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-103.webp",
+      "before_p75_rgb": [
+        231.0,
+        205.0,
+        192.0
+      ],
+      "correction_rgb": [
+        2.5,
+        6.5,
+        4.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-104.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        3.25,
+        6.5,
+        4.75
+      ],
+      "after_p75_rgb": [
+        235.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-105.webp",
+      "before_p75_rgb": [
+        228.0,
+        205.0,
+        191.0
+      ],
+      "correction_rgb": [
+        4.0,
+        6.5,
+        5.0
+      ],
+      "after_p75_rgb": [
+        232.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-106.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        3.0,
+        6.25,
+        4.5
+      ],
+      "after_p75_rgb": [
+        235.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-107.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        4.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-108.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        4.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-109.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        193.0
+      ],
+      "correction_rgb": [
+        1.75,
+        5.75,
+        3.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-110.webp",
+      "before_p75_rgb": [
+        233.0,
+        207.0,
+        194.0
+      ],
+      "correction_rgb": [
+        1.5,
+        5.5,
+        3.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-111.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        194.0
+      ],
+      "correction_rgb": [
+        1.75,
+        5.75,
+        3.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-112.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        194.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        2.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-113.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        195.0
+      ],
+      "correction_rgb": [
+        2.0,
+        6.0,
+        2.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-114.webp",
+      "before_p75_rgb": [
+        232.0,
+        206.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.75,
+        5.75,
+        1.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-115.webp",
+      "before_p75_rgb": [
+        233.0,
+        207.0,
+        196.0
+      ],
+      "correction_rgb": [
+        1.25,
+        5.25,
+        1.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-116.webp",
+      "before_p75_rgb": [
+        233.0,
+        207.0,
+        196.0
+      ],
+      "correction_rgb": [
+        1.5,
+        5.0,
+        1.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-117.webp",
+      "before_p75_rgb": [
+        231.0,
+        207.0,
+        195.0
+      ],
+      "correction_rgb": [
+        2.5,
+        5.0,
+        1.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-118.webp",
+      "before_p75_rgb": [
+        231.0,
+        207.0,
+        195.0
+      ],
+      "correction_rgb": [
+        2.75,
+        4.75,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-119.webp",
+      "before_p75_rgb": [
+        232.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        2.0,
+        4.0,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-120.webp",
+      "before_p75_rgb": [
+        233.0,
+        209.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.25,
+        3.5,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-121.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.0,
+        3.75,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-122.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.0,
+        4.0,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-123.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.0,
+        4.0,
+        2.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-124.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        0.75,
+        3.75,
+        1.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-125.webp",
+      "before_p75_rgb": [
+        234.0,
+        209.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.25,
+        3.25,
+        1.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-126.webp",
+      "before_p75_rgb": [
+        234.0,
+        209.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.0,
+        3.0,
+        1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-127.webp",
+      "before_p75_rgb": [
+        234.0,
+        209.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.0,
+        3.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-128.webp",
+      "before_p75_rgb": [
+        234.0,
+        209.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.25,
+        3.25,
+        -0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-129.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.75,
+        3.5,
+        -0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-130.webp",
+      "before_p75_rgb": [
+        233.0,
+        209.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.75,
+        3.0,
+        -0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-131.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.5,
+        2.5,
+        -0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-132.webp",
+      "before_p75_rgb": [
+        233.0,
+        209.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.5,
+        2.5,
+        -0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-133.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.5,
+        2.5,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-134.webp",
+      "before_p75_rgb": [
+        233.0,
+        209.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.75,
+        3.0,
+        1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-135.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        195.0
+      ],
+      "correction_rgb": [
+        1.0,
+        3.75,
+        1.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-136.webp",
+      "before_p75_rgb": [
+        233.0,
+        208.0,
+        197.0
+      ],
+      "correction_rgb": [
+        1.0,
+        3.75,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-137.webp",
+      "before_p75_rgb": [
+        233.0,
+        209.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.75,
+        3.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-138.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.25,
+        2.25,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-139.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        2.0,
+        -0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-140.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        -0.75,
+        2.0,
+        -0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-141.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        -0.5,
+        1.75,
+        -0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-142.webp",
+      "before_p75_rgb": [
+        233.0,
+        211.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.5,
+        1.5,
+        -0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-143.webp",
+      "before_p75_rgb": [
+        233.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        1.0,
+        1.75,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-144.webp",
+      "before_p75_rgb": [
+        233.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        1.0,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-145.webp",
+      "before_p75_rgb": [
+        233.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        1.0,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-146.webp",
+      "before_p75_rgb": [
+        233.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.75,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-147.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.25,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-148.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-149.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-150.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-151.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-152.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-153.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-154.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-155.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        -0.75,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-156.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.0,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-157.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        -1.25,
+        1.75,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-158.webp",
+      "before_p75_rgb": [
+        236.0,
+        211.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.5,
+        1.25,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-159.webp",
+      "before_p75_rgb": [
+        235.0,
+        211.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.5,
+        1.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-160.webp",
+      "before_p75_rgb": [
+        236.0,
+        211.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.5,
+        1.0,
+        0.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-161.webp",
+      "before_p75_rgb": [
+        235.0,
+        211.0,
+        197.0
+      ],
+      "correction_rgb": [
+        -1.25,
+        1.25,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-162.webp",
+      "before_p75_rgb": [
+        235.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        -0.75,
+        1.75,
+        0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-163.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        2.0,
+        1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-164.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-165.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        197.0
+      ],
+      "correction_rgb": [
+        0.0,
+        2.0,
+        0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-166.webp",
+      "before_p75_rgb": [
+        234.0,
+        210.0,
+        196.0
+      ],
+      "correction_rgb": [
+        0.25,
+        2.0,
+        0.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-167.webp",
+      "before_p75_rgb": [
+        233.0,
+        210.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.75,
+        1.75,
+        -0.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-168.webp",
+      "before_p75_rgb": [
+        233.0,
+        211.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.75,
+        1.25,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-169.webp",
+      "before_p75_rgb": [
+        234.0,
+        211.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.25,
+        1.0,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-170.webp",
+      "before_p75_rgb": [
+        234.0,
+        211.0,
+        198.0
+      ],
+      "correction_rgb": [
+        0.0,
+        0.75,
+        -1.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-171.webp",
+      "before_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ],
+      "correction_rgb": [
+        -0.25,
+        0.25,
+        -1.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-172.webp",
+      "before_p75_rgb": [
+        235.0,
+        212.0,
+        199.0
+      ],
+      "correction_rgb": [
+        -1.0,
+        -0.25,
+        -1.75
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-173.webp",
+      "before_p75_rgb": [
+        236.0,
+        213.0,
+        199.0
+      ],
+      "correction_rgb": [
+        -1.75,
+        -1.0,
+        -2.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        196.0
+      ]
+    },
+    {
+      "file": "frame-174.webp",
+      "before_p75_rgb": [
+        236.0,
+        214.0,
+        201.0
+      ],
+      "correction_rgb": [
+        -2.0,
+        -1.5,
+        -3.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-175.webp",
+      "before_p75_rgb": [
+        236.0,
+        213.0,
+        200.0
+      ],
+      "correction_rgb": [
+        -2.0,
+        -1.5,
+        -3.25
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-176.webp",
+      "before_p75_rgb": [
+        236.0,
+        214.0,
+        200.0
+      ],
+      "correction_rgb": [
+        -2.0,
+        -1.75,
+        -3.0
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        197.0
+      ]
+    },
+    {
+      "file": "frame-177.webp",
+      "before_p75_rgb": [
+        236.0,
+        214.0,
+        200.0
+      ],
+      "correction_rgb": [
+        -2.0,
+        -2.25,
+        -3.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-178.webp",
+      "before_p75_rgb": [
+        236.0,
+        215.0,
+        202.0
+      ],
+      "correction_rgb": [
+        -2.25,
+        -2.75,
+        -4.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    },
+    {
+      "file": "frame-179.webp",
+      "before_p75_rgb": [
+        237.0,
+        215.0,
+        202.0
+      ],
+      "correction_rgb": [
+        -3.0,
+        -3.5,
+        -5.5
+      ],
+      "after_p75_rgb": [
+        234.0,
+        212.0,
+        198.0
+      ]
+    }
+  ],
+  "asset_hash_finalization": {
+    "algorithm": "sha256 first 12 hex characters",
+    "updated": {
+      "index.html": 180,
+      "sw.js": 180
+    },
+    "reason": "Force returning browsers and the v75 service worker to fetch corrected frames."
+  }
+}

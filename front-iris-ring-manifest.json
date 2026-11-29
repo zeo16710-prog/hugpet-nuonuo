@@ -1,0 +1,12 @@
+{
+  "source": "D:\\personal_project\\Huggable\\frontend\\app\\output\\preview-v58-persistent-eye-preview-20261129",
+  "target": "D:\\personal_project\\Huggable\\frontend\\app\\output\\preview-v74-full-iris-edge-coverage-20261129",
+  "baseline_modified": false,
+  "scope": "full measured iris edge coverage with offset pupil, catchlight and bright socket protected",
+  "preserved": [
+    "black pupil and dark centre",
+    "large photographic catchlights",
+    "eye socket, face, body, lighting, scale, heart, star and motion"
+  ],
+  "reference": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\codex-clipboard-34d0c2a0-0c88-4b1d-acdd-142883dc00f3.png"
+}

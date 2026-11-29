@@ -1,0 +1,21 @@
+{
+  "candidate": "preview-v19-convergent-color-gaze-20261127",
+  "formal_baseline_modified": false,
+  "top_pom_count": 2,
+  "lighting": "unchanged fixed white-light source pixels",
+  "gaze": {
+    "shared_2d_target": true,
+    "per_eye_convergence": true,
+    "photographic_highlight_moves_with_pupil": true,
+    "synthetic_glint": false,
+    "return_to_center": true,
+    "hold_locks_target": true,
+    "post_release_pause_ms": 850
+  },
+  "iris_color": {
+    "persistent": true,
+    "luminance_preserving": true,
+    "white_highlight_preserved": true
+  },
+  "cache": "hugpet-preview-v19c-convergent-color-gaze-20261127"
+}
