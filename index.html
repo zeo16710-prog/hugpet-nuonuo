@@ -3751,7 +3751,9 @@ function reply(raw){
       } catch {}
     }
     async function askCloud(message, status) {
-      const endpoint = 'https://hugpet-nuonuo-cloud-chat.zeo16710.chatgpt.site/api/hugpet-chat';
+      const endpoint = location.hostname.endsWith('.chatgpt.site')
+        ? '/api/hugpet-chat'
+        : 'https://hugpet-nuonuo-cloud-chat.zeo16710.chatgpt.site/api/hugpet-chat';
       status.textContent = '诺诺正在想怎么回应你…';
       try {
         const response = await fetch(endpoint, {
