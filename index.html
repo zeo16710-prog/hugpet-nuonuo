@@ -3737,26 +3737,66 @@ function reply(raw){
       flow.querySelector('.listening-start').onclick = () => renderPrompt('event');
       setTimeout(() => flow.querySelector('.listening-start')?.focus(), 0);
     }
-    async function listen(input, status, key, onHeard) {
+    function speakListeningLine(text) {
+      if (!text || !window.speechSynthesis) return;
+      try {
+        window.__hugpetAudio?.pause();
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'zh-CN';
+        window.hugpetTune?.(utterance);
+        utterance.rate = Math.min(.96, utterance.rate || .9);
+        utterance.volume = .9;
+        window.speechSynthesis.speak(utterance);
+      } catch {}
+    }
+    function listen(input, status, key, onHeard) {
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!Recognition) { status.textContent = '这台设备暂时不能把声音变成文字，可以点一句提示，或打开键盘备用。'; return; }
+      if (!Recognition) {
+        status.textContent = '这台设备没有开启网页语音识别，已经为你打开键盘备用。';
+        const field = input.closest('.listening-input');
+        if (field) field.hidden = false;
+        input.focus();
+        return;
+      }
       const recognition = new Recognition();
       recognition.lang = 'zh-CN';
-      recognition.interimResults = false;
-      let capture = null;
-      try { capture = await window.hugpetStartVoiceCapture?.({ reflectionStep: key }) } catch {}
-      status.textContent = '诺诺在听…说完停一下就好';
-      recognition.onresult = async event => {
-        input.value = event.results[0][0].transcript;
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+      let heard = false;
+      status.textContent = '正在打开麦克风…';
+      recognition.onstart = () => { status.textContent = '诺诺在听…说完停一下就好'; };
+      recognition.onresult = event => {
+        let words = '';
+        let isFinal = false;
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          words += event.results[i][0]?.transcript || '';
+          isFinal ||= event.results[i].isFinal;
+        }
+        if (words.trim()) input.value = words.trim();
+        if (!isFinal || !input.value.trim()) return;
+        heard = true;
         state[key] = input.value.trim();
         state.source = 'voice';
-        const clipId = await capture?.stop?.();
-        if (clipId) state.audioIds.push(clipId);
-        status.textContent = '听到了。';
+        status.textContent = `听到了：${state[key]}`;
+        try { recognition.stop(); } catch {}
         onHeard?.(state[key]);
       };
-      recognition.onerror = async () => { await capture?.stop?.(); status.textContent = '这次没听清，可以再说一次，或点一句提示。'; };
-      recognition.start();
+      recognition.onerror = event => {
+        const messages = {
+          'not-allowed': '麦克风没有开启。请在 Safari 网址设置中允许麦克风。',
+          'audio-capture': '没有找到可用的麦克风，可以改用键盘。',
+          'no-speech': '这次没听到声音，可以再说一次。',
+          'network': '语音识别服务暂时连不上，可以改用键盘。'
+        };
+        status.textContent = messages[event.error] || '这次没听清，可以再说一次，或改用键盘。';
+      };
+      recognition.onend = () => {
+        if (!heard && status.textContent.includes('诺诺在听')) status.textContent = '这次没听到完整的话，可以再说一次。';
+      };
+      try { recognition.start(); }
+      catch { status.textContent = '麦克风暂时不能使用，可以改用键盘。'; }
     }
     function renderChoice() {
       state.stage = 'choice';
@@ -3766,6 +3806,7 @@ function reply(raw){
       flow.querySelector('.listening-stop-here').onclick = () => { state.mode = 'listen'; state.detail = '今天先说到这里'; renderResult(); };
       flow.querySelector('.listening-back').onclick = () => renderPrompt('event');
       flow.querySelector('.listening-close').onclick = close;
+      speakListeningLine('我听到了。现在，你想让我只听着，还是一起想个办法？');
       setTimeout(() => flow.querySelector('[data-route="listen"]')?.focus(), 0);
     }
     function renderResult() {
@@ -3777,6 +3818,7 @@ function reply(raw){
       flow.querySelector('.listening-close').onclick = close;
       flow.querySelector('.listening-back').onclick = () => { state.edited = true; renderPrompt(state.mode === 'plan' ? 'next' : 'detail'); };
       flow.querySelector('.listening-edit').onclick = () => { state.edited = true; renderPrompt('event'); };
+      speakListeningLine(state.mode === 'plan' ? '好，我们一起想过了。你看看这是不是你的意思。' : '我听完了。你看看这是不是你的意思。');
       flow.querySelector('.listening-save').onclick = () => {
         const saved = window.hugpetSaveReflection?.({ ...state, finished: true, audioIds: state.audioIds });
         const sample = { id: saved?.id, eventType: 'reflection', kind: 'reflection', action: state.mode === 'plan' ? '一起想办法' : '先听我说', text: state.happened, reaction: state.mode === 'plan' ? state.nextStep : state.detail, time: Date.now(), confidence: 1, modelVersion: 'guided-reflection-v3', responseVersion: 'v82' };
@@ -3821,6 +3863,7 @@ function reply(raw){
         state[prompt.key] = '';
         stage === 'event' ? close() : stage === 'hope' ? renderPrompt('next') : renderResult();
       };
+      speakListeningLine(prompt.line);
       setTimeout(() => flow.querySelector('.listening-voice-button')?.focus(), 0);
     }
     host.append(flow);
@@ -4751,5 +4794,29 @@ function reply(raw){
 })();
 </script>
 
+<style id="hugpet-v76-mobile-viewport-fix">
+/* Real phones must not inherit the centered desktop preview box.  A transformed
+   ancestor changes the containing block of position:fixed on iOS and clips the
+   app into a narrow strip, so reset the whole preview shell at the phone
+   breakpoint and keep the companion artwork at its native aspect ratio. */
+@media (max-width:500px){
+  html,body,#root{width:100%!important;height:100%!important;min-height:100dvh!important;overflow:hidden!important;background:#fff!important}
+  .phone-stage{position:fixed!important;inset:0!important;display:block!important;width:100vw!important;height:100dvh!important;padding:0!important;overflow:hidden!important}
+  .phone-scale-box{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;transform:none!important}
+  .phone-device{position:absolute!important;inset:0!important;width:100vw!important;height:100dvh!important;transform:none!important}
+  .phone-device>.device-screen{position:absolute!important;inset:0!important;width:100vw!important;height:100dvh!important;border-radius:0!important;box-shadow:none!important}
+  .home-screen .screen-content:not(:has(.eye-tray))>.home-actions{grid-template-rows:minmax(92px,auto)!important}
+  .home-screen .screen-content:not(:has(.eye-tray)) .home-actions>.primary-action,
+  .home-screen .screen-content:not(:has(.eye-tray)) .home-actions>.home-play{height:auto!important;min-height:92px!important;transform:none!important}
+  .touch-screen.model-session .original-stage .fur-portrait{aspect-ratio:458/549!important;width:min(72vw,286px)!important;height:auto!important;object-fit:contain!important;transform-origin:50% 88%!important}
+  .listening-sheet{max-height:calc(100dvh - env(safe-area-inset-top,0px))!important;padding-bottom:max(18px,env(safe-area-inset-bottom,0px))!important;overflow:auto!important}
+}
+@media (max-width:500px) and (max-height:720px){
+  .home-screen .screen-content:not(:has(.eye-tray))>.home-actions{grid-template-rows:minmax(84px,auto)!important}
+  .home-screen .screen-content:not(:has(.eye-tray)) .home-actions>.primary-action,
+  .home-screen .screen-content:not(:has(.eye-tray)) .home-actions>.home-play{min-height:84px!important}
+  .touch-screen.model-session .original-stage .fur-portrait{width:min(64vw,250px)!important}
+}
+</style>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(console.error)}</script></body>
 </html>
