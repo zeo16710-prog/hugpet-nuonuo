@@ -3805,9 +3805,18 @@ function reply(raw){
       }
     }
     function listen(input, status, key, onHeard) {
+      try {
+        if (sessionStorage.getItem('hugpet.speech.network-unavailable') === 'true') {
+          status.textContent = '当前网络不能使用网页语音，已打开键盘；点系统键盘麦克风就能继续说。';
+          const field = input.closest('.listening-input');
+          if (field) field.hidden = false;
+          input.focus();
+          return;
+        }
+      } catch {}
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!Recognition) {
-        status.textContent = '这台设备没有开启网页语音识别，已经为你打开键盘备用。';
+        status.textContent = '网页语音识别不可用，已打开键盘；iPhone 可以点系统键盘上的麦克风继续说。';
         const field = input.closest('.listening-input');
         if (field) field.hidden = false;
         input.focus();
@@ -3839,12 +3848,16 @@ function reply(raw){
       };
       recognition.onerror = event => {
         const messages = {
-          'not-allowed': '麦克风没有开启。请在 Safari 网址设置中允许麦克风。',
-          'audio-capture': '没有找到可用的麦克风，可以改用键盘。',
-          'no-speech': '这次没听到声音，可以再说一次。',
-          'network': '语音识别服务暂时连不上，可以改用键盘。'
+          'not-allowed': '麦克风没有开启，已为你打开键盘。',
+          'audio-capture': '没有找到可用的麦克风，已为你打开键盘。',
+          'no-speech': '这次没听到声音，可以再说一次，或使用键盘听写。',
+          'network': '网页语音服务连不上，已打开键盘；iPhone 可以点键盘麦克风继续说。'
         };
         status.textContent = messages[event.error] || '这次没听清，可以再说一次，或改用键盘。';
+        if (event.error === 'network') try { sessionStorage.setItem('hugpet.speech.network-unavailable', 'true'); } catch {}
+        const field = input.closest('.listening-input');
+        if (field) field.hidden = false;
+        if (event.error !== 'no-speech') setTimeout(() => input.focus(), 0);
       };
       recognition.onend = () => {
         if (!heard && status.textContent.includes('诺诺在听')) status.textContent = '这次没听到完整的话，可以再说一次。';
@@ -3891,7 +3904,7 @@ function reply(raw){
       const prior = stage === 'event' ? [] : stage === 'next' ? [state.happened, state.hoped] : [state.happened];
       const previous = prior.filter(Boolean).map(text => `<p class="child-bubble">${escapeText(text)}</p>`).join('');
       const bridge = state.cloudReply && stage !== 'event' ? `<p class="pet-bubble">${escapeText(state.cloudReply)}</p>` : '';
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}<p class="pet-bubble">${prompt.line}</p></div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>说完停一下，诺诺会接着问</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">云端可用时生成更灵活的回应；不可用时在本机生成简单回应。是否留下足迹仍由你确认。</p></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}<p class="pet-bubble">${prompt.line}</p></div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>说完停一下，诺诺会接着问</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘（可点麦克风听写）</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">云端可用时生成更灵活的回应；不可用时在本机生成简单回应。是否留下足迹仍由你确认。</p></div>`;
       const input = flow.querySelector('textarea');
       const status = flow.querySelector('.listening-status');
       const advance = async value => {
