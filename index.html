@@ -434,14 +434,14 @@ if(ee||F||c||(style==="pointer"?freeLook.dirty:style)||hadEye||peeking||shade!==
     if (pet) delete pet.dataset.tryEye
   }
   b.useEffect(()=>clear,[])
-  function tryOn(id) {pick(id);previewEye(id)}
+  function tryOn(id) {pick(id);window.hugpetHeadEye=id;previewEye(id)}
   function previewEye(id) {
     clear()
     const pet = document.querySelector('.home-screen canvas[data-angle], .home-screen canvas.fur-portrait')
     if (pet) pet.dataset.tryEye = id + ':' + performance.now()
     timer.current = setTimeout(clear,4000)
   }
-  function close() {clear();const c=document.querySelector('.home-screen .fur-portrait');if(c)delete c.dataset.iris;setColor(iris);show(false)}
+  function close() {clear();try{window.hugpetHeadEye=localStorage.getItem('hugpet.head.eye')||'head'}catch{window.hugpetHeadEye='head'};const c=document.querySelector('.home-screen .fur-portrait');if(c)delete c.dataset.iris;setColor(iris);show(false)}
   function use() {
     iris=color;try{localStorage.setItem("hugpet.iris",color)}catch{};window.hugpetHeadEye = draft
     try {localStorage.setItem('hugpet.head.eye',draft)} catch {}
@@ -3731,7 +3731,7 @@ function reply(raw){
     };
     function close() { flow.remove(); }
     function renderIntro() {
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet listening-intro"><header><span></span><div><small>和诺诺说说</small><strong>你说，我先听</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-intro-chat"><p class="pet-bubble">从刚刚发生的事说起。</p><p class="child-bubble">说完后，可以继续说，或一起想办法。</p></div><button class="listening-start" type="button">开始说给诺诺听</button><button class="listening-quiet-exit" type="button">今天只想安静待着</button><p class="listening-privacy">你主动说出的文字会发送给诺诺云端生成回应；本机足迹仍由你确认后保存。</p></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet listening-intro"><header><span></span><div><small>和诺诺说说</small><strong>你说，我先听</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-intro-chat"><p class="pet-bubble">从刚刚发生的事说起。</p><p class="child-bubble">说完后，可以继续说，或一起想办法。</p></div><button class="listening-start" type="button">开始说给诺诺听</button><button class="listening-quiet-exit" type="button">今天只想安静待着</button><p class="listening-privacy">优先使用云端生成回应；断网或额度不可用时会自动改为本机回应。足迹仍由你确认后保存在本机。</p></div>`;
       flow.querySelector('.listening-close').onclick = close;
       flow.querySelector('.listening-quiet-exit').onclick = close;
       flow.querySelector('.listening-start').onclick = () => renderPrompt('event');
@@ -3750,16 +3750,39 @@ function reply(raw){
         window.speechSynthesis.speak(utterance);
       } catch {}
     }
+    function localCompanionReply(message) {
+      const text = String(message || '').trim().slice(0, 160);
+      const pick = choices => choices[Math.abs([...text].reduce((sum, char) => sum + char.charCodeAt(0), state.cloudHistory.length)) % choices.length];
+      const matches = pattern => pattern.test(text);
+      if (matches(/不想活|想死|自杀|伤害自己|割腕|有人打我|被打了|威胁我|性侵|摸我私处|带我走/)) {
+        return '这件事很重要，请马上告诉身边可信任的大人，让他陪着你。如果现在有危险，请立刻联系当地紧急服务。';
+      }
+      if (matches(/害怕|吓人|担心|紧张|不敢/)) return pick(['听起来你现在需要有人陪着。你愿意先告诉一位信任的大人吗？','我听见你的担心了。现在什么会让你感觉安全一点？']);
+      if (matches(/难过|伤心|委屈|哭|不开心/)) return pick(['这件事让你很不好受。我先陪你，你最想让我听清楚哪一段？','我听到了，难受的时候不用急着解决。你希望谁先安静听你说完？']);
+      if (matches(/生气|气死|讨厌|烦死|发火/)) return pick(['你真的很在意这件事，生气也有原因。最让你生气的是哪一刻？','我先不劝你别生气。你想把最想说的那句话告诉我吗？']);
+      if (matches(/开心|高兴|成功|赢了|完成了|表扬|喜欢/)) return pick(['听起来这件事让你眼睛都亮起来了。你最喜欢其中哪一小段？','这真值得记住。你想把这份开心分享给谁？']);
+      if (matches(/朋友|同学|吵架|和好/)) return pick(['朋友之间的事常常会让人在意。你更想让我听发生了什么，还是听你希望接下来怎样？','我在听。你最希望对方明白你的哪句话？']);
+      if (matches(/老师|上课|作业|考试|学校/)) return pick(['学校里的这件事你记得很清楚。哪一部分最想先说？','我先陪你把它说完整。你希望明天有什么地方不一样？']);
+      if (matches(/妈妈|爸爸|家里|家人|爷爷|奶奶/)) return pick(['家里的事情会让人想很多。我先听，你最在意的是哪一段？','我在这里。你希望家里哪位大人先听你说完？']);
+      if (matches(/累|困|没力气|不想动/)) return pick(['听起来你已经累了。我们可以先停一下，你想安静待着还是再说一句？','不用一次说完。你想先休息，还是让我再听一小段？']);
+      if (matches(/画|做了|玩了|看到|去了|今天/)) return pick(['我听到了，这件事对你很特别。后来还发生了什么？','我正跟着你说的画面想呢。你最想让我记住哪一部分？']);
+      return state.cloudHistory.length >= 2
+        ? pick(['我还在听。接下来发生了什么？','我记得你刚才说的。现在你最想让我回应哪一部分？'])
+        : pick(['我听到了。你想从记得最清楚的地方继续说吗？','好，我先陪你把它说完整。后来呢？']);
+    }
     async function askCloud(message, status) {
       const endpoint = location.hostname.endsWith('.chatgpt.site')
         ? '/api/hugpet-chat'
-        : 'https://hugpet-nuonuo-cloud-chat.zeo16710.chatgpt.site/api/hugpet-chat';
+        : 'https://hugpet-nuonuo-companion.zeo16710.chatgpt.site/api/hugpet-chat';
       status.textContent = '诺诺正在想怎么回应你…';
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8500);
       try {
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message, history: state.cloudHistory.slice(-8) })
+          body: JSON.stringify({ message, history: state.cloudHistory.slice(-8) }),
+          signal: controller.signal
         });
         if (!response.ok) throw new Error(`cloud_${response.status}`);
         const data = await response.json();
@@ -3771,9 +3794,14 @@ function reply(raw){
         status.textContent = '诺诺听到了。';
         return reply;
       } catch {
-        state.cloudReply = '';
-        status.textContent = '云端暂时没连上，已保留你刚才说的话。';
-        return '';
+        const reply = localCompanionReply(message);
+        state.cloudReply = reply;
+        state.cloudHistory.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
+        state.cloudHistory = state.cloudHistory.slice(-8);
+        status.textContent = '云端暂时没连上，诺诺已在本机回应你。';
+        return reply;
+      } finally {
+        clearTimeout(timeout);
       }
     }
     function listen(input, status, key, onHeard) {
@@ -3863,7 +3891,7 @@ function reply(raw){
       const prior = stage === 'event' ? [] : stage === 'next' ? [state.happened, state.hoped] : [state.happened];
       const previous = prior.filter(Boolean).map(text => `<p class="child-bubble">${escapeText(text)}</p>`).join('');
       const bridge = state.cloudReply && stage !== 'event' ? `<p class="pet-bubble">${escapeText(state.cloudReply)}</p>` : '';
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}<p class="pet-bubble">${prompt.line}</p></div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>说完停一下，诺诺会接着问</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">你主动说出的文字会用于生成这一轮回应；是否留下足迹仍由你确认。</p></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}<p class="pet-bubble">${prompt.line}</p></div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>说完停一下，诺诺会接着问</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">云端可用时生成更灵活的回应；不可用时在本机生成简单回应。是否留下足迹仍由你确认。</p></div>`;
       const input = flow.querySelector('textarea');
       const status = flow.querySelector('.listening-status');
       const advance = async value => {
