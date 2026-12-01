@@ -2749,6 +2749,7 @@ body:has(.eye-tray) .bottom-nav{display:none!important}
 .listening-route-grid button[data-route="plan"]{background:#f2eaf2;border-color:rgba(117,85,116,.2)}
 .listening-route-grid strong{font-size:14px;line-height:1.3}.listening-route-grid small{color:#8d7d89;font-size:10.5px;line-height:1.45}
 .listening-stop-here{display:block;margin:14px auto 0;border:0;background:transparent;color:#806f7e;font-size:11px;text-decoration:underline;text-underline-offset:3px}
+.listening-replay{align-self:flex-start;margin:-5px 0 3px 4px;padding:6px 10px;border:1px solid rgba(91,65,89,.12);border-radius:999px;background:#fff;color:#765f73;font-size:10.5px;font-weight:750}
 
 /* V87 quality pass: one minimum interaction size and one readable type floor
    across the studio, listening flow and device settings. */
@@ -3748,7 +3749,16 @@ function reply(raw){
       hope: { title: '你希望哪里不一样？', label: '一起想办法 · 第一步', progress: 68, key: 'hoped', line: '好，我们一起想。你希望接下来哪里不一样？', options: [['说我最想改变的','我最想改变的是……'],['说希望别人怎么做','我希望对方可以……'],['说希望自己怎么做','我希望自己可以……']] },
       next: { title: '先试哪一个小动作？', label: '一起想办法 · 第二步', progress: 88, key: 'nextStep', line: '选一个很小、真的做得到的动作就好。', options: [['想一句可以说的话','我可以先说……'],['想一个暂停的办法','如果需要停一下，我可以……'],['想一位可以帮忙的大人','我可以去找……']] }
     };
-    function close() { flow.remove(); }
+    let activeVoiceCapture = null;
+    function stopVoiceCapture(discard = false) {
+      const capture = activeVoiceCapture;
+      if (!capture) return;
+      capture.discard ||= discard;
+      clearTimeout(capture.timer);
+      try { if (capture.recorder.state !== 'inactive') capture.recorder.stop(); } catch {}
+      capture.stream?.getTracks().forEach(track => track.stop());
+    }
+    function close() { stopVoiceCapture(true); flow.remove(); }
     function localAIEnabled() {
       try { return localStorage.getItem('hugpet.local-ai.enabled') === 'true'; } catch { return false; }
     }
@@ -3847,6 +3857,7 @@ function reply(raw){
       try {
         window.__hugpetAudio?.pause();
         window.speechSynthesis.cancel();
+        window.speechSynthesis.resume?.();
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = 'zh-CN';
         window.hugpetTune?.(utterance);
@@ -3921,22 +3932,117 @@ function reply(raw){
         clearTimeout(timeout);
       }
     }
+    function showVoiceKeyboard(input, status, message) {
+      status.textContent = message;
+      const field = input.closest('.listening-input');
+      if (field) field.hidden = false;
+      setTimeout(() => input.focus(), 0);
+    }
+    function transcriptionEndpoint() {
+      return location.hostname.endsWith('.chatgpt.site')
+        ? '/api/hugpet-transcribe'
+        : 'https://hugpet-nuonuo-companion.zeo16710.chatgpt.site/api/hugpet-transcribe';
+    }
+    function prefersStableRecording() {
+      const agent = navigator.userAgent || '';
+      const appleMobile = /iPhone|iPad|iPod/i.test(agent);
+      const safari = /Safari/i.test(agent) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/i.test(agent);
+      let browserSpeechFailed = false;
+      try { browserSpeechFailed = sessionStorage.getItem('hugpet.speech.network-unavailable') === 'true'; } catch {}
+      return appleMobile || safari || browserSpeechFailed;
+    }
+    function recordingMimeType() {
+      if (!window.MediaRecorder) return '';
+      return ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus']
+        .find(type => MediaRecorder.isTypeSupported?.(type)) || '';
+    }
+    async function startCloudRecording(input, status, key, onHeard) {
+      const button = flow.querySelector('.listening-voice-button');
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || !button) {
+        showVoiceKeyboard(input, status, '这台浏览器暂时不能直接录音，已打开键盘；可以点系统键盘麦克风继续说。');
+        return;
+      }
+      try {
+        window.speechSynthesis?.cancel();
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+        const mimeType = recordingMimeType();
+        const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+        const chunks = [];
+        const capture = { recorder, stream, timer: 0, discard: false };
+        activeVoiceCapture = capture;
+        recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+        recorder.onerror = () => {
+          if (activeVoiceCapture === capture) activeVoiceCapture = null;
+          stream.getTracks().forEach(track => track.stop());
+          showVoiceKeyboard(input, status, '录音没有成功，已打开键盘；可以点系统键盘麦克风继续说。');
+        };
+        recorder.onstop = async () => {
+          clearTimeout(capture.timer);
+          stream.getTracks().forEach(track => track.stop());
+          if (activeVoiceCapture === capture) activeVoiceCapture = null;
+          if (capture.discard || !flow.isConnected) return;
+          button.setAttribute('aria-pressed', 'false');
+          button.querySelector('strong').textContent = '说给诺诺听';
+          button.querySelector('small').textContent = '说完再点一下，诺诺会接着问';
+          const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
+          if (blob.size < 64) {
+            status.textContent = '这次没录到完整声音，可以再说一次。';
+            return;
+          }
+          status.textContent = '正在把声音变成文字…';
+          button.disabled = true;
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 25_000);
+          try {
+            const extension = /mp4|m4a/i.test(blob.type) ? 'm4a' : /ogg/i.test(blob.type) ? 'ogg' : /wav/i.test(blob.type) ? 'wav' : 'webm';
+            const form = new FormData();
+            form.append('audio', blob, `hugpet.${extension}`);
+            const response = await fetch(transcriptionEndpoint(), { method: 'POST', body: form, signal: controller.signal });
+            if (!response.ok) throw new Error(`transcription_${response.status}`);
+            const data = await response.json();
+            const words = String(data.text || '').trim().slice(0, 160);
+            if (!words) throw new Error('empty_transcription');
+            input.value = words;
+            state[key] = words;
+            state.source = 'voice';
+            status.textContent = `听到了：${words}`;
+            await onHeard?.(words);
+          } catch {
+            button.disabled = false;
+            showVoiceKeyboard(input, status, '这次没能把声音变成文字，已打开键盘；可以点系统键盘麦克风继续说。');
+          } finally {
+            clearTimeout(timeout);
+          }
+        };
+        recorder.start(250);
+        button.setAttribute('aria-pressed', 'true');
+        button.querySelector('strong').textContent = '说完了，发送给诺诺';
+        button.querySelector('small').textContent = '再点一次结束，最多录 12 秒';
+        status.textContent = '诺诺在听…说完再点一下';
+        capture.timer = setTimeout(() => stopVoiceCapture(false), 12_000);
+      } catch {
+        activeVoiceCapture = null;
+        showVoiceKeyboard(input, status, '麦克风没有开启，已打开键盘；可以允许麦克风后重试。');
+      }
+    }
     function listen(input, status, key, onHeard) {
+      if (activeVoiceCapture) {
+        stopVoiceCapture(false);
+        return;
+      }
+      if (prefersStableRecording()) {
+        startCloudRecording(input, status, key, onHeard);
+        return;
+      }
       try {
         if (sessionStorage.getItem('hugpet.speech.network-unavailable') === 'true') {
-          status.textContent = '当前网络不能使用网页语音，已打开键盘；点系统键盘麦克风就能继续说。';
-          const field = input.closest('.listening-input');
-          if (field) field.hidden = false;
-          input.focus();
+          startCloudRecording(input, status, key, onHeard);
           return;
         }
       } catch {}
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!Recognition) {
-        status.textContent = '网页语音识别不可用，已打开键盘；iPhone 可以点系统键盘上的麦克风继续说。';
-        const field = input.closest('.listening-input');
-        if (field) field.hidden = false;
-        input.focus();
+        startCloudRecording(input, status, key, onHeard);
         return;
       }
       const recognition = new Recognition();
@@ -3968,13 +4074,15 @@ function reply(raw){
           'not-allowed': '麦克风没有开启，已为你打开键盘。',
           'audio-capture': '没有找到可用的麦克风，已为你打开键盘。',
           'no-speech': '这次没听到声音，可以再说一次，或使用键盘听写。',
-          'network': '网页语音服务连不上，已打开键盘；iPhone 可以点键盘麦克风继续说。'
+          'network': '网页语音服务不稳定，再点一次会改用稳定录音。'
         };
         status.textContent = messages[event.error] || '这次没听清，可以再说一次，或改用键盘。';
         if (event.error === 'network') try { sessionStorage.setItem('hugpet.speech.network-unavailable', 'true'); } catch {}
-        const field = input.closest('.listening-input');
-        if (field) field.hidden = false;
-        if (event.error !== 'no-speech') setTimeout(() => input.focus(), 0);
+        if (event.error !== 'network') {
+          const field = input.closest('.listening-input');
+          if (field) field.hidden = false;
+          if (event.error !== 'no-speech') setTimeout(() => input.focus(), 0);
+        }
       };
       recognition.onend = () => {
         if (!heard && status.textContent.includes('诺诺在听')) status.textContent = '这次没听到完整的话，可以再说一次。';
@@ -3985,12 +4093,13 @@ function reply(raw){
     function renderChoice() {
       state.stage = 'choice';
       const reply = `${state.cloudReply || '我听到了。'} 现在，你想让我只听着，还是一起想个办法？`;
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>接下来由你选</small><strong>你想怎么继续？</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:52%"></i></div><div class="listening-conversation"><p class="child-bubble">${escapeText(state.happened)}</p><p class="pet-bubble">${escapeText(reply)}</p></div><div class="listening-route-grid"><button type="button" data-route="listen"><strong>先听我说</strong><small>不分析，也不用马上解决</small></button><button type="button" data-route="plan"><strong>一起想办法</strong><small>想一个希望，再选一个小动作</small></button></div><button class="listening-stop-here" type="button">今天先说到这里</button><p class="listening-privacy">没有更好的选项。你随时可以换一种，或直接结束。</p></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>接下来由你选</small><strong>你想怎么继续？</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:52%"></i></div><div class="listening-conversation"><p class="child-bubble">${escapeText(state.happened)}</p><p class="pet-bubble">${escapeText(reply)}</p><button class="listening-replay" type="button">再听一遍</button></div><div class="listening-route-grid"><button type="button" data-route="listen"><strong>先听我说</strong><small>不分析，也不用马上解决</small></button><button type="button" data-route="plan"><strong>一起想办法</strong><small>想一个希望，再选一个小动作</small></button></div><button class="listening-stop-here" type="button">今天先说到这里</button><p class="listening-privacy">没有更好的选项。你随时可以换一种，或直接结束。</p></div>`;
       flow.querySelector('[data-route="listen"]').onclick = () => { state.mode = 'listen'; renderPrompt('detail'); };
       flow.querySelector('[data-route="plan"]').onclick = () => { state.mode = 'plan'; renderPrompt('hope'); };
       flow.querySelector('.listening-stop-here').onclick = () => { state.mode = 'listen'; state.detail = '今天先说到这里'; renderResult(); };
       flow.querySelector('.listening-back').onclick = () => renderPrompt('event');
       flow.querySelector('.listening-close').onclick = close;
+      flow.querySelector('.listening-replay').onclick = () => speakListeningLine(reply);
       speakListeningLine(reply);
       setTimeout(() => flow.querySelector('[data-route="listen"]')?.focus(), 0);
     }
@@ -4000,11 +4109,13 @@ function reply(raw){
         ? `${row('发生的事', state.happened)}${row('希望怎样', state.hoped)}${row('想先试试', state.nextStep)}`
         : `${row('发生的事', state.happened)}${row('还想说的', state.detail)}`;
       const resultReply = state.cloudReply || '我只把你说的整理在这里。你看看是不是你的意思。';
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="回到上一步">‹</button><div><small>${state.mode === 'plan' ? '一起想过了' : '诺诺听完了'}</small><strong>这是你刚刚说的</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-chat-result"><p class="pet-bubble">${escapeText(resultReply)}</p></div><div class="listening-result">${fields}</div><p class="listening-local-state">${state.audioIds.length ? `这次的 ${state.audioIds.length} 段语音和小结会一起留在本机。` : '这次的小结只留在本机。'}</p><div class="listening-footer"><button class="listening-edit">回去改一改</button><button class="listening-save">确认并留在本机</button></div></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="回到上一步">‹</button><div><small>${state.mode === 'plan' ? '一起想过了' : '诺诺听完了'}</small><strong>这是你刚刚说的</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-chat-result"><p class="pet-bubble">${escapeText(resultReply)}</p><button class="listening-replay" type="button">再听一遍</button></div><div class="listening-result">${fields}</div><p class="listening-local-state">${state.audioIds.length ? `这次的 ${state.audioIds.length} 段语音和小结会一起留在本机。` : '这次的小结只留在本机。'}</p><div class="listening-footer"><button class="listening-edit">回去改一改</button><button class="listening-save">确认并留在本机</button></div></div>`;
       flow.querySelector('.listening-close').onclick = close;
       flow.querySelector('.listening-back').onclick = () => { state.edited = true; renderPrompt(state.mode === 'plan' ? 'next' : 'detail'); };
       flow.querySelector('.listening-edit').onclick = () => { state.edited = true; renderPrompt('event'); };
-      speakListeningLine(`${resultReply} ${state.mode === 'plan' ? '你看看这是不是你的意思。' : '我听完了，你看看这是不是你的意思。'}`);
+      const spokenResult = `${resultReply} ${state.mode === 'plan' ? '你看看这是不是你的意思。' : '我听完了，你看看这是不是你的意思。'}`;
+      flow.querySelector('.listening-replay').onclick = () => speakListeningLine(spokenResult);
+      speakListeningLine(spokenResult);
       flow.querySelector('.listening-save').onclick = () => {
         const saved = window.hugpetSaveReflection?.({ ...state, finished: true, audioIds: state.audioIds });
         const memory = { id: saved?.id || `talk-${Date.now()}`, time: Date.now(), summary: state.mode === 'plan' ? `发生过：${state.happened}；希望：${state.hoped}；准备：${state.nextStep}` : `发生过：${state.happened}；还想说：${state.detail}` };
@@ -4024,7 +4135,7 @@ function reply(raw){
       const prior = stage === 'event' ? [] : stage === 'next' ? [state.happened, state.hoped] : [state.happened];
       const previous = prior.filter(Boolean).map(text => `<p class="child-bubble">${escapeText(text)}</p>`).join('');
       const bridge = state.cloudReply && stage !== 'event' ? `<p class="pet-bubble">${escapeText(state.cloudReply)}</p>` : '';
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}<p class="pet-bubble">${prompt.line}</p></div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>说完停一下，诺诺会接着问</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘（可点麦克风听写）</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">云端优先；已启用时会用本机智能模型接力，最后还有轻量本机回应。是否留下足迹仍由你确认。</p></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}<p class="pet-bubble">${prompt.line}</p></div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>说完停一下，诺诺会接着问</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘（可点麦克风听写）</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">稳定录音只用于把声音变成文字，不会保存原始录音；是否留下文字足迹仍由你确认。</p></div>`;
       const input = flow.querySelector('textarea');
       const status = flow.querySelector('.listening-status');
       const advance = async value => {
