@@ -54,6 +54,10 @@ self.addEventListener('fetch',event=>{
   event.respondWith((async()=>{
     const cache=await caches.open(CACHE),url=new URL(event.request.url);
     const relative=url.pathname.slice(new URL(self.registration.scope).pathname.length);
+    if(relative==='nono-local-model.worker.js'){
+      const hit=await cache.match(event.request);if(hit)return hit;
+      try{const fresh=await fetch(event.request);if(fresh.ok)await cache.put(event.request,fresh.clone());return fresh}catch{return Response.error()}
+    }
     const appNavigation=event.request.mode==='navigate'&&(!relative||relative==='index.html');
     if(event.request.mode==='navigate'){
       try{
