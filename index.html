@@ -229,12 +229,12 @@ function safeSideGaze(ctx,boxes,dir,amount,kind,vector){
   const [x,y,w,h,tilt=0]=boxes[index];if(w<13||h<22)continue;
   const key=[ctx.canvas.dataset?.hdFrame,color,index,x,y,w,h].join(':'),entry=cache.get(key);if(!entry)continue;
   const sideScale=Math.max(.28,Math.min(1,w/(h*.64)));
-  let dx=dir*sign*w*.04*phase*sideScale,dy=0;
-  if(kind==='head'||kind==='idle-up'){dx=0;dy=-h*.035*phase}
-  else if(kind==='relax'||kind==='idle-down'){dx=0;dy=h*.03*phase}
-  else if(kind==='return'){dx=0;dy=-h*.03*phase}
-  else if(kind==='idle-left'){dx=-w*.04*phase*sideScale}
-  else if(kind==='idle-right'){dx=w*.04*phase*sideScale}
+  let dx=dir*sign*w*.062*phase*sideScale,dy=0;
+  if(kind==='head'||kind==='idle-up'){dx=0;dy=-h*.058*phase}
+  else if(kind==='relax'||kind==='idle-down'){dx=0;dy=h*.04*phase}
+  else if(kind==='return'){dx=0;dy=-h*.052*phase}
+  else if(kind==='idle-left'){dx=-w*.062*phase*sideScale}
+  else if(kind==='idle-right'){dx=w*.062*phase*sideScale}
   else if(kind==='peek')dy=-h*.025*phase;
   else if(kind==='pointer'&&vector){dx=vector.x*w*.04*sideScale;dy=vector.y*h*.035}
   if(Math.abs(dx)+Math.abs(dy)<.15)continue;
@@ -303,7 +303,7 @@ function safeSideGaze(ctx,boxes,dir,amount,kind,vector){
 if(directFrame!==-1){directFrame=-1;oe=-1;S=true;ee=true}
 const previousFrame=oe;if(S){fe();S=false;const angle=String(Math.round(m));if(t.dataset.angle!==angle)t.dataset.angle=angle}let c=previousFrame!==oe;const frame=Math.round(Math.max(0,oe)/2)%720;let boxes=visibleEyes(frame,m);t.dataset.eyeCount=String(boxes.length);let l=frame===0,u=boxes.length>0;e>T+260&&(T=e+3100+Math.random()*1600);let d=o?s:p===`hugging`?`hug`:f.current;if(t.dataset.tryEye){const [kind,time]=t.dataset.tryEye.split(":");d=kind;if(kind==="star"||kind==="heart"){C=kind==="star"?"✦":"♥";w=Number(time)+(kind==="star"?7000:7500)}else{C=``;w=0}}t.dataset.hugging=String(p===`hugging`),N.startsWith(`arm-`)&&!d&&(T=e+100);let g=0;M=M.filter(t=>e-t.time<2800);let _=e-he,v=_<320?jy(.72-ge*.38,.28,.72):0;ye+=(v-ye)*(1-Math.exp(-Math.min(80,e-be)/(v>ye?240:150))),be=e;let y=u&&_>220&&_<1400,x=u&&e>=_e&&e-_e<560;t.dataset.eye=y?`look-up`:x?`orient`:ye>.08?`relax`:`rest`;let D=u&&[`arm-left`,`arm-right`,`head`,`hug`,`brush`,`brush-soft`,`brush-deep`,`brush-playful`,`brush-arm`,`brush-pom`,`hold`,`soothe`,`press-firm`,`grip`,`grip-firm`,`pat-rhythm`,`rapid-pat`,`heavy-pat`].includes(d),te=l&&!o&&p===`pending`&&a!==null&&e-b>260,P=!!xe&&e-xe.time<620,F=!!(y||x||ye>.01||te||g||M.length||P||u&&C&&e<w||D||d!==N);const chosen=window.hugpetHeadEye, trial=t.dataset.tryEye?.split(":"), sinceTouch=e-_e;
 /* free-gaze-frame */const freeLook=freeGazeVector(t,e,u&&!o&&!trial&&p!=="rotate");let style="",age=0,dir=ve<$/2?-1:1;
-if(!o&&holdEligible&&p==="pending"&&e-b>=650&&startPressure<=.68){if(!holdCue)beginHold();if(u){style="relax";age=Math.min(500,(e-b-650)*1.8);t.dataset.eye="relax"}}else if(u&&!trial&&!p&&e-releaseAt<1000){style="return";age=e-releaseAt;t.dataset.eye="look-up"}else if(u&&trial&&["head","follow","relax","return","search","caller"].includes(trial[0])){style=trial[0];age=e-Number(trial[1]);dir=1}
+if(!o&&holdEligible&&p==="pending"&&e-b>=650&&startPressure<=.68){if(!holdCue)beginHold();if(u){style="relax";age=Math.min(500,(e-b-650)*1.8);t.dataset.eye="relax"}}else if(u&&!trial&&!p&&e-releaseAt<1000){style="return";age=e-releaseAt;t.dataset.eye="look-up"}else if(u&&trial&&["head","follow","relax","return","search","caller"].includes(trial[0])){style=trial[0];age=(e-Number(trial[1]))%1800;dir=1}
 else if(u&&!o&&!trial&&p!=="rotate"){
 if(chosen==="search"&&sinceTouch>=0&&sinceTouch<1000&&(d==="arm-left"||d==="arm-right"||d==="brush-arm")){style="search";age=sinceTouch}if((chosen==="follow"||chosen==="head")&&sinceTouch>=0&&sinceTouch<1000){style=chosen;age=sinceTouch}
 if(chosen==="relax"&&_>=0&&_<400&&ge<1){style=chosen;age=500*Math.min(1,(e-b)/240)*Math.min(1,(400-_)/180)}
@@ -319,7 +319,7 @@ if(ee||F||c||(style==="pointer"?freeLook.dirty:style)||hadEye||peeking||shade!==
   ctx.beginPath();ctx.moveTo(0,10);ctx.bezierCurveTo(-4,6,-11,2,-11,-5);ctx.bezierCurveTo(-11,-11,-4,-13,0,-7);ctx.bezierCurveTo(4,-13,11,-11,11,-5);ctx.bezierCurveTo(11,2,4,6,0,10);ctx.fill();
  }else{
   const g=ctx.createLinearGradient(-8,-9,8,9);g.addColorStop(0,'#fffdf0');g.addColorStop(.52,'#edd78e');g.addColorStop(1,'#b99a50');ctx.fillStyle=g;
-  ctx.beginPath();for(let i=0;i<16;i++){const a=-Math.PI/2+i*Math.PI/8,r=i%2?4:10.5;i?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.closePath();ctx.fill();
+  ctx.beginPath();for(let i=0;i<16;i++){const a=-Math.PI/2+i*Math.PI/8,r=i%2?4.5:12;i?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.closePath();ctx.fill();
  }
  ctx.shadowBlur=0;ctx.globalAlpha*=.68;ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(-3.2,-4.4,1.5,2.4,-.45,0,Math.PI*2);ctx.fill();ctx.restore();
 }window.hugpetHeadEye='head';try{const value=localStorage.getItem('hugpet.head.eye');if(['heart','star','follow','relax','return','search'].includes(value))window.hugpetHeadEye=value}catch{};function paintEye(ctx, base, kind, age, direction) {
