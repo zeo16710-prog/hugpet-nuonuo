@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const worker = fs.readFileSync(new URL('../nono-local-model.worker.js', import.meta.url), 'utf8');
 const start = html.indexOf('function localCompanionReply(message)');
 assert.notEqual(start, -1, 'local dialogue function is present');
 const brace = html.indexOf('{', start);
@@ -42,5 +43,14 @@ assert.match(html, /网页语音服务连不上，已打开键盘/, 'speech netw
 assert.match(html, /if \(field\) field\.hidden = false;/, 'the keyboard field is made visible');
 assert.match(html, /hugpet\.speech\.network-unavailable/, 'repeated broken speech attempts are avoided');
 assert.match(html, /可点麦克风听写/, 'the iPhone dictation path is visible');
+assert.match(html, /hugpet\.local-ai\.enabled/, 'the on-device model is explicitly opt-in');
+assert.match(html, /首次需在 Wi‑Fi 下下载数百 MB/, 'the large first download is disclosed');
+assert.match(html, /safeModelReply/, 'generated replies pass a local child-safety filter');
+assert.match(html, /const urgent = \/不想活/, 'urgent content bypasses generative models');
+assert.match(html, /await askLocalAI\(message\)/, 'cloud failure tries the smart local model before rules');
+assert.match(worker, /onnx-community\/Qwen2\.5-0\.5B-Instruct/, 'the worker uses the compact Chinese instruction model');
+assert.match(worker, /dtype: 'q4'/, 'the model is quantized for browser use');
+assert.match(worker, /device: 'webgpu'/, 'the model uses accelerated browser inference');
+assert.match(worker, /max_new_tokens: 96/, 'local responses are bounded');
 
-console.log('LOCAL_DIALOGUE_TESTS_OK=14');
+console.log('LOCAL_DIALOGUE_TESTS_OK=23');
