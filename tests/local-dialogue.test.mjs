@@ -60,7 +60,7 @@ assert.match(html, /state\.longMemory\.slice\(-3\)/, 'only recent confirmed memo
 assert.match(html, /localStorage\.removeItem\('hugpet\.dialogue\.memory\.v1'\)/, 'clearing local footprints also clears dialogue memory');
 assert.match(html, /recommendedLocalProfile/, 'the page selects a model profile for the device');
 assert.match(html, /memory: state\.longMemory\.slice\(-4\)/, 'the local model receives bounded confirmed memories');
-assert.match(worker, /只有与现在的话题有关时才自然接续/, 'the model is told not to force unrelated memories');
+assert.match(fs.readFileSync(new URL('../nono-brain.mjs', import.meta.url), 'utf8'), /不要把历史里的人物、事件移到当前话题/, 'the model is told not to force unrelated memories');
 assert.match(html, /previous\.includes\(text\.slice\(0, 18\)\)/, 'near-duplicate model replies are rejected');
 
 console.log('LOCAL_DIALOGUE_TESTS_OK=32');

@@ -3810,7 +3810,7 @@ function reply(raw){
       if (localAI.ready) return Promise.resolve(localAI.profile === profile);
       if (localAI.loading && localAI.initPromise) return localAI.initPromise;
       if (!localAI.worker) {
-        localAI.worker = new Worker('./nono-local-model.worker.js', { type: 'module' });
+        localAI.worker = new Worker('./nono-local-model.worker.js?v=nono-brain-1', { type: 'module' });
         localAI.worker.onmessage = event => {
           const data = event.data || {};
           if (data.type === 'progress') {
@@ -3819,9 +3819,16 @@ function reply(raw){
           } else if (data.type === 'ready') {
             localAI.ready = true; localAI.loading = false; localAI.failed = false;
             localAI.profile = data.profile || profile; localAI.model = data.model || '';
-            updateLocalAIStatus(`准备好了：${localAI.profile === 'enhanced' ? '电脑增强模型' : '轻量模型'}会在云端不可用时接力。`, true);
+            updateLocalAIStatus(`准备好了：诺诺会优先用${localAI.profile === 'enhanced' ? '电脑增强模型' : '本机模型'}回应你。`, true);
             localAI.pending.get('init')?.resolve(true); localAI.pending.delete('init'); localAI.initPromise = null;
           } else if (data.type === 'reply' || data.type === 'error') {
+            if (data.type === 'error' && !data.id) {
+              localAI.loading = false; localAI.failed = true; localAI.initPromise = null;
+              updateLocalAIStatus('模型这次没有准备好，可以重新点击尝试。');
+              localAI.pending.get('init')?.reject(new Error(data.message || 'local_model_init_error'));
+              localAI.pending.delete('init');
+              return;
+            }
             const pending = localAI.pending.get(data.id);
             if (!pending) return;
             localAI.pending.delete(data.id);
@@ -3928,6 +3935,16 @@ function reply(raw){
         return reply;
       }
       status.textContent = '诺诺正在想怎么回应你…';
+      if (localAIEnabled() && localAI.ready) {
+        const localReply = safeModelReply(await askLocalAI(message));
+        if (localReply) {
+          state.cloudReply = localReply;
+          state.cloudHistory.push({ role: 'user', content: message }, { role: 'assistant', content: localReply });
+          state.cloudHistory = state.cloudHistory.slice(-8);
+          status.textContent = '诺诺听到了。';
+          return localReply;
+        }
+      }
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8500);
       try {
