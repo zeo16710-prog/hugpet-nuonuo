@@ -3988,6 +3988,7 @@ function reply(raw){
       const extension = /mp4|m4a/i.test(blob.type) ? 'm4a' : /ogg/i.test(blob.type) ? 'ogg' : /wav/i.test(blob.type) ? 'wav' : 'webm';
       let lastError;
       for (let attempt = 0; attempt < 2; attempt++) {
+        if (requestToken !== voiceRequestToken || !flow.isConnected || document.hidden) throw new Error('transcription_cancelled');
         const controller = new AbortController();
         voiceTranscriptionController = controller;
         const timeout = setTimeout(() => controller.abort(), attempt ? 10_000 : 15_000);
@@ -4075,7 +4076,7 @@ function reply(raw){
             status.textContent = `听到了：${words}`;
             await onHeard?.(words);
           } catch {
-            if (!flow.isConnected) return;
+            if (requestToken !== voiceRequestToken || !flow.isConnected) return;
             button.disabled = false;
             showVoiceKeyboard(input, status, '这次没能把声音变成文字，已打开键盘；可以点系统键盘麦克风继续说。');
           }
