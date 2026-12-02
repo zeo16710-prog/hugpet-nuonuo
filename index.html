@@ -3750,6 +3750,17 @@ function reply(raw){
       next: { title: '先试哪一个小动作？', label: '一起想办法 · 第二步', progress: 88, key: 'nextStep', line: '选一个很小、真的做得到的动作就好。', options: [['想一句可以说的话','我可以先说……'],['想一个暂停的办法','如果需要停一下，我可以……'],['想一位可以帮忙的大人','我可以去找……']] }
     };
     let activeVoiceCapture = null;
+    let voicePermissionPending = false;
+    let voiceRequestToken = 0;
+    let voiceTranscriptionController = null;
+    function resetVoiceButton() {
+      const button = flow.querySelector('.listening-voice-button');
+      if (!button) return;
+      button.disabled = false;
+      button.setAttribute('aria-pressed', 'false');
+      button.querySelector('strong').textContent = '说给诺诺听';
+      button.querySelector('small').textContent = '说完停一下，诺诺会接着问';
+    }
     function stopVoiceCapture(discard = false) {
       const capture = activeVoiceCapture;
       if (!capture) return;
@@ -3758,7 +3769,24 @@ function reply(raw){
       try { if (capture.recorder.state !== 'inactive') capture.recorder.stop(); } catch {}
       capture.stream?.getTracks().forEach(track => track.stop());
     }
-    function close() { stopVoiceCapture(true); flow.remove(); }
+    function handleVoicePageHide() {
+      voiceRequestToken++;
+      voicePermissionPending = false;
+      voiceTranscriptionController?.abort();
+      voiceTranscriptionController = null;
+      stopVoiceCapture(true);
+    }
+    function handleVoiceVisibility() {
+      if (!document.hidden || (!activeVoiceCapture && !voicePermissionPending && !voiceTranscriptionController)) return;
+      handleVoicePageHide();
+      resetVoiceButton();
+    }
+    function close() {
+      handleVoicePageHide();
+      window.removeEventListener('pagehide', handleVoicePageHide);
+      document.removeEventListener('visibilitychange', handleVoiceVisibility);
+      flow.remove();
+    }
     function localAIEnabled() {
       try { return localStorage.getItem('hugpet.local-ai.enabled') === 'true'; } catch { return false; }
     }
@@ -3956,15 +3984,61 @@ function reply(raw){
       return ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus']
         .find(type => MediaRecorder.isTypeSupported?.(type)) || '';
     }
+    async function requestTranscription(blob, status, requestToken) {
+      const extension = /mp4|m4a/i.test(blob.type) ? 'm4a' : /ogg/i.test(blob.type) ? 'ogg' : /wav/i.test(blob.type) ? 'wav' : 'webm';
+      let lastError;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        voiceTranscriptionController = controller;
+        const timeout = setTimeout(() => controller.abort(), attempt ? 10_000 : 15_000);
+        try {
+          const form = new FormData();
+          form.append('audio', blob, `hugpet.${extension}`);
+          const response = await fetch(transcriptionEndpoint(), { method: 'POST', body: form, signal: controller.signal });
+          if (!response.ok) {
+            const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+            const error = new Error(`transcription_${response.status}`);
+            error.retryable = retryable;
+            throw error;
+          }
+          const data = await response.json();
+          const words = String(data.text || '').trim().slice(0, 160);
+          if (!words) throw new Error('empty_transcription');
+          return words;
+        } catch (error) {
+          lastError = error;
+          if (requestToken !== voiceRequestToken || !flow.isConnected || attempt || error.retryable === false || /^transcription_4(?!08|29)/.test(error.message || '')) break;
+          status.textContent = '网络刚刚抖了一下，诺诺再听一次…';
+          await new Promise(resolve => setTimeout(resolve, 450));
+        } finally {
+          clearTimeout(timeout);
+          if (voiceTranscriptionController === controller) voiceTranscriptionController = null;
+        }
+      }
+      throw lastError || new Error('transcription_failed');
+    }
     async function startCloudRecording(input, status, key, onHeard) {
       const button = flow.querySelector('.listening-voice-button');
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || !button) {
         showVoiceKeyboard(input, status, '这台浏览器暂时不能直接录音，已打开键盘；可以点系统键盘麦克风继续说。');
         return;
       }
+      if (voicePermissionPending) {
+        status.textContent = '正在等待麦克风权限…';
+        return;
+      }
+      const requestToken = ++voiceRequestToken;
+      voicePermissionPending = true;
+      button.disabled = true;
+      status.textContent = '正在打开麦克风…';
       try {
         window.speechSynthesis?.cancel();
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+        voicePermissionPending = false;
+        if (requestToken !== voiceRequestToken || !flow.isConnected) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
         const mimeType = recordingMimeType();
         const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
         const chunks = [];
@@ -3972,8 +4046,11 @@ function reply(raw){
         activeVoiceCapture = capture;
         recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
         recorder.onerror = () => {
+          capture.discard = true;
+          clearTimeout(capture.timer);
           if (activeVoiceCapture === capture) activeVoiceCapture = null;
           stream.getTracks().forEach(track => track.stop());
+          resetVoiceButton();
           showVoiceKeyboard(input, status, '录音没有成功，已打开键盘；可以点系统键盘麦克风继续说。');
         };
         recorder.onstop = async () => {
@@ -3981,9 +4058,7 @@ function reply(raw){
           stream.getTracks().forEach(track => track.stop());
           if (activeVoiceCapture === capture) activeVoiceCapture = null;
           if (capture.discard || !flow.isConnected) return;
-          button.setAttribute('aria-pressed', 'false');
-          button.querySelector('strong').textContent = '说给诺诺听';
-          button.querySelector('small').textContent = '说完再点一下，诺诺会接着问';
+          resetVoiceButton();
           const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
           if (blob.size < 64) {
             status.textContent = '这次没录到完整声音，可以再说一次。';
@@ -3991,27 +4066,18 @@ function reply(raw){
           }
           status.textContent = '正在把声音变成文字…';
           button.disabled = true;
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 25_000);
           try {
-            const extension = /mp4|m4a/i.test(blob.type) ? 'm4a' : /ogg/i.test(blob.type) ? 'ogg' : /wav/i.test(blob.type) ? 'wav' : 'webm';
-            const form = new FormData();
-            form.append('audio', blob, `hugpet.${extension}`);
-            const response = await fetch(transcriptionEndpoint(), { method: 'POST', body: form, signal: controller.signal });
-            if (!response.ok) throw new Error(`transcription_${response.status}`);
-            const data = await response.json();
-            const words = String(data.text || '').trim().slice(0, 160);
-            if (!words) throw new Error('empty_transcription');
+            const words = await requestTranscription(blob, status, requestToken);
+            if (requestToken !== voiceRequestToken || !flow.isConnected) return;
             input.value = words;
             state[key] = words;
             state.source = 'voice';
             status.textContent = `听到了：${words}`;
             await onHeard?.(words);
           } catch {
+            if (!flow.isConnected) return;
             button.disabled = false;
             showVoiceKeyboard(input, status, '这次没能把声音变成文字，已打开键盘；可以点系统键盘麦克风继续说。');
-          } finally {
-            clearTimeout(timeout);
           }
         };
         recorder.start(250);
@@ -4021,7 +4087,10 @@ function reply(raw){
         status.textContent = '诺诺在听…说完再点一下';
         capture.timer = setTimeout(() => stopVoiceCapture(false), 12_000);
       } catch {
+        if (requestToken !== voiceRequestToken || !flow.isConnected) return;
+        voicePermissionPending = false;
         activeVoiceCapture = null;
+        resetVoiceButton();
         showVoiceKeyboard(input, status, '麦克风没有开启，已打开键盘；可以允许麦克风后重试。');
       }
     }
@@ -4170,6 +4239,8 @@ function reply(raw){
       setTimeout(() => flow.querySelector('.listening-voice-button')?.focus(), 0);
     }
     host.append(flow);
+    window.addEventListener('pagehide', handleVoicePageHide);
+    document.addEventListener('visibilitychange', handleVoiceVisibility);
     renderIntro();
   }
   function mountMemoryControl() {

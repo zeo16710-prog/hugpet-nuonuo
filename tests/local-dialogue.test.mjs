@@ -39,7 +39,7 @@ assert.match(html, /window\.hugpetHeadEye=id;previewEye\(id\)/, 'eye preview cha
 assert.match(html, /localStorage\.getItem\('hugpet\.head\.eye'\)\|\|'head'/, 'closing preview restores the saved behavior');
 assert.match(html, /controller\.abort\(\), 8500/, 'cloud timeout activates local fallback promptly');
 assert.match(html, /诺诺已在本机回应你/, 'the UI reports local fallback truthfully');
-assert.match(html, /网页语音服务连不上，已打开键盘/, 'speech network failures open the keyboard fallback');
+assert.match(html, /网页语音服务不稳定，再点一次会改用稳定录音/, 'speech network failures switch the next attempt to stable recording');
 assert.match(html, /if \(field\) field\.hidden = false;/, 'the keyboard field is made visible');
 assert.match(html, /hugpet\.speech\.network-unavailable/, 'repeated broken speech attempts are avoided');
 assert.match(html, /可点麦克风听写/, 'the iPhone dictation path is visible');
