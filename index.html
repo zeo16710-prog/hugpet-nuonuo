@@ -5290,8 +5290,20 @@ function reply(raw){
     if(!matchMedia('(max-width:500px)').matches)return;
     const button=event.target.closest('.eye-tray button');
     if(!button||button.closest('.studio-head')||button.classList.contains('studio-use'))return;
+    const kind=button.closest('.iris-colors')?'iris':'look';
+    const label=(button.textContent||'').trim();
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(button.isConnected)button.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
+      const tray=document.querySelector('.eye-tray');
+      const scroller=kind==='iris'
+        ? tray?.querySelector('.iris-colors')
+        : Array.from(tray?.children||[]).find(node=>node.tagName==='DIV'&&!node.classList.contains('iris-colors'));
+      if(!scroller)return;
+      const options=Array.from(scroller.querySelectorAll(':scope > button'));
+      const selected=options.find(item=>item.getAttribute('aria-pressed')==='true')
+        ||options.find(item=>(item.textContent||'').trim()===label);
+      if(!selected)return;
+      const left=Math.max(0,selected.offsetLeft-(scroller.clientWidth-selected.offsetWidth)/2);
+      scroller.scrollTo({left,behavior:'smooth'});
     }));
   };
   document.addEventListener('click',centerSelectedStudioChoice);
