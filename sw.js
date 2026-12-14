@@ -5,7 +5,7 @@ const READY='./offline-ready';
 const APP_KEY='./index.html';
 const APP_SIGNATURE='<title>HugPet · 陪伴时光</title>';
 async function fetchVerifiedApp(){
-  const response=await fetch(new Request(`./index.html?sw-repair=v58-${Date.now()}`,{cache:'reload'}));
+  const response=await fetch(new Request(`./index.html?sw-repair=v77-${Date.now()}`,{cache:'reload'}));
   if(!response.ok||response.redirected)throw Error('app-fetch');
   const text=await response.clone().text();
   if(!text.includes(APP_SIGNATURE)||text.includes('<title>安装诺诺</title>'))throw Error('app-signature');
