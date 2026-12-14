@@ -2855,7 +2855,7 @@ function reply(raw){
     const choices=screen.querySelector('.choice-list');if(!choices)return;
     const panel=document.createElement('section');panel.className='voice-dialogue';panel.setAttribute('aria-label','自由说说今天');
     panel.innerHTML='<div class="voice-dialogue-head"><strong>想说什么都可以</strong><span>由你决定说多少</span></div><p>点麦克风说话，或在这里打字。HugPet 会接着你说的话回应。</p><div class="voice-dialogue-actions"><button type="button" class="voice-mic" aria-pressed="false">开始说话</button><input class="voice-input" aria-label="输入想说的话" placeholder="比如：今天和朋友吵架了"><button type="button" class="voice-send">发送</button></div><p class="voice-dialogue-status" role="status" aria-live="polite"></p><div class="voice-dialogue-log" aria-live="polite"></div><p class="voice-help">语音识别由当前浏览器提供；不能使用时，仍可打字自由表达。</p>';
-    panel.querySelector('.voice-dialogue-actions').insertAdjacentHTML('afterend','<label class="voice-consent"><input type="checkbox" class="voice-consent-check">浏览器可能将录音发送给语音服务处理。请先与家长确认，再勾选开麦。</label>');
+    panel.querySelector('.voice-dialogue-actions').insertAdjacentHTML('afterend','<label class="voice-consent"><input type="checkbox" class="voice-consent-check"><span class="voice-consent-copy"><strong>已和家长确认，可以开麦</strong><small>浏览器可能会把录音发送给语音服务处理；不勾选也可以继续打字。</small></span></label>');
     panel.querySelector('.voice-help').textContent='不勾选也能打字；这次对话只在当前页面显示。';
     panel.querySelector('.voice-dialogue-head').insertAdjacentHTML('beforeend','<button type="button" class="voice-audio-toggle" aria-pressed="false">文字回应</button>');choices.parentNode.insertBefore(panel,choices);
     const mic=panel.querySelector('.voice-mic'),input=panel.querySelector('.voice-input'),status=panel.querySelector('.voice-dialogue-status'),log=panel.querySelector('.voice-dialogue-log');
@@ -5211,5 +5211,91 @@ function reply(raw){
   .touch-screen.model-session .original-stage .fur-portrait{width:min(64vw,250px)!important}
 }
 </style>
+<style id="hugpet-v77-mobile-detail-polish">
+/* Mobile-only finish pass. It changes layout and affordances, never the pet art. */
+@media (max-width:500px){
+  /* Let the profile card take space while open so it never masks Nono's face. */
+  .home-screen .screen-content:not(:has(.eye-tray)) .welcome-copy:has(.pet-profile-card:not([hidden])){
+    z-index:4!important;
+  }
+  .home-screen .screen-content:not(:has(.eye-tray)) .pet-profile-card{
+    position:relative!important;
+    left:auto!important;
+    top:auto!important;
+    width:100%!important;
+    margin:12px 0 2px!important;
+    box-sizing:border-box!important;
+  }
+
+  /* Every selected try-on card can settle fully inside the sheet. */
+  .home-screen .screen-content:has(.iris-colors) .eye-tray>div:not(.iris-colors){
+    box-sizing:border-box!important;
+    padding-inline:12px!important;
+    scroll-padding-inline:12px!important;
+    overscroll-behavior-inline:contain!important;
+  }
+  .home-screen .screen-content:has(.iris-colors) .eye-tray>div:not(.iris-colors) button{
+    scroll-snap-align:center!important;
+    scroll-margin-inline:12px!important;
+  }
+  .eye-tray .iris-colors{
+    overscroll-behavior-inline:contain!important;
+  }
+  .eye-tray .iris-colors button{
+    scroll-snap-align:center!important;
+    scroll-margin-inline:12px!important;
+  }
+
+  /* The recording permission is one clear, tappable decision instead of a loose checkbox. */
+  .reflection-screen .voice-dialogue .voice-consent{
+    display:grid!important;
+    grid-template-columns:24px minmax(0,1fr)!important;
+    align-items:start!important;
+    gap:9px!important;
+    width:100%!important;
+    margin:10px 0 2px!important;
+    padding:10px 11px!important;
+    box-sizing:border-box!important;
+    border:1px solid rgba(105,79,104,.11)!important;
+    border-radius:15px!important;
+    background:#faf6fa!important;
+    color:#655568!important;
+    font-size:11px!important;
+    line-height:1.4!important;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .reflection-screen .voice-dialogue .voice-consent input{
+    width:22px!important;
+    height:22px!important;
+    margin:1px 0 0!important;
+  }
+  .voice-consent-copy{display:grid;gap:2px;min-width:0}
+  .voice-consent-copy strong{font-size:11.5px;line-height:1.35;color:#56455b}
+  .voice-consent-copy small{font-size:9.5px;line-height:1.45;color:#8a7c8b}
+
+  /* Leave enough real scroll room above the floating navigation and iPhone home indicator. */
+  .neutral-screen:has([data-testid="memories-screen"]) .screen-content{
+    padding-bottom:calc(164px + env(safe-area-inset-bottom,0px))!important;
+    scroll-padding-bottom:calc(164px + env(safe-area-inset-bottom,0px))!important;
+  }
+  .neutral-screen:has([data-testid="memories-screen"]) .touch-observation{
+    margin-bottom:10px!important;
+  }
+}
+</style>
+<script>
+/* Keep the chosen eye look and iris centered after a tap on narrow screens. */
+(()=>{
+  const centerSelectedStudioChoice=event=>{
+    if(!matchMedia('(max-width:500px)').matches)return;
+    const button=event.target.closest('.eye-tray button');
+    if(!button||button.closest('.studio-head')||button.classList.contains('studio-use'))return;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(button.isConnected)button.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
+    }));
+  };
+  document.addEventListener('click',centerSelectedStudioChoice);
+})();
+</script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(console.error)}</script></body>
 </html>
