@@ -8,7 +8,14 @@ export const SYSTEM_PROMPT = `你是陪伴玩偶诺诺，用自然温柔的简�
 不要诊断、说教、要求保密、索要姓名学校住址电话，也不要让孩子只依赖你。
 遇到受伤、自伤、虐待、性侵、威胁或现实危险，请孩子立刻找身边可信任的大人陪同。`;
 
-export function buildMessages({ message, history = [], memory = [], profile = 'lite' }) {
+const stageGuidance = new Map([
+  ['event', '先回应孩子刚才说的具体事情。下一步由页面让孩子选择，不要追问或提前给建议。'],
+  ['detail', '孩子选了先听我说。回应刚补充的细节，不提建议，不追问，不替孩子总结感受。'],
+  ['hope', '孩子在说希望发生的改变。用一句话回应这个愿望，不替孩子决定下一步，不追问。'],
+  ['next', '这是孩子自己选的小行动。回应这一步，不再加任务或追问。'],
+]);
+
+export function buildMessages({ message, history = [], memory = [], profile = 'lite', stage }) {
   const current = String(message || '').trim().slice(0, 180);
   if (!current) throw new Error('empty_message');
   const turns = (Array.isArray(history) ? history : [])
@@ -20,7 +27,9 @@ export function buildMessages({ message, history = [], memory = [], profile = 'l
   const memories = (Array.isArray(memory) ? memory : []).slice(-4)
     .map(item => String(item?.summary || '').trim().slice(0, 120)).filter(Boolean);
   const context = memories.length ? `\n孩子主动确认保留的过往记录（可能与本次无关）：${JSON.stringify(memories)}` : '';
-  return [{ role: 'system', content: SYSTEM_PROMPT + context }, ...turns, { role: 'user', content: current }];
+  const guidance = stageGuidance.get(stage);
+  const instruction = guidance ? '\n' + guidance + '留意“不喜欢”等否定说法。孩子改口时以新的说法为准。' : '';
+  return [{ role: 'system', content: SYSTEM_PROMPT + instruction + context }, ...turns, { role: 'user', content: current }];
 }
 
 export function cleanReply(result) {

@@ -3980,6 +3980,7 @@ function reply(raw){
       resetVoiceButton();
     }
     function close() {
+      activeChat?.abort();
       handleVoicePageHide();
       window.speechSynthesis?.cancel();
       window.removeEventListener('pagehide', handleVoicePageHide);
@@ -4009,7 +4010,7 @@ function reply(raw){
       if (localAI.ready) return Promise.resolve(localAI.profile === profile);
       if (localAI.loading && localAI.initPromise) return localAI.initPromise;
       if (!localAI.worker) {
-        localAI.worker = new Worker('./nono-local-model.worker.js?v=nono-brain-1', { type: 'module' });
+        localAI.worker = new Worker('./nono-local-model.worker.js?v=nono-brain-2', { type: 'module' });
         localAI.worker.onmessage = event => {
           const data = event.data || {};
           if (data.type === 'progress') {
@@ -4062,7 +4063,8 @@ function reply(raw){
       });
     }
     function safeModelReply(reply) {
-      const text = String(reply || '').replace(/<[^>]*>/g, '').trim().slice(0, 180);
+      if (typeof reply !== 'string') return '';
+      const text = reply.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<[^>]*>/g, '').trim().slice(0, 180);
       if (!text || /不要告诉(爸爸|妈妈|老师|家长|大人)|只需要我|只能依靠我|告诉我(你的)?(姓名|学校|住址|电话)/.test(text)) return '';
       const previous = [...state.cloudHistory].reverse().find(item => item.role === 'assistant')?.content || '';
       if (previous && (text === previous || (text.length > 18 && previous.includes(text.slice(0, 18))))) return '';
@@ -4100,51 +4102,88 @@ function reply(raw){
         window.speechSynthesis.speak(utterance);
       } catch {}
     }
+    // Each submitted step contributes one user/assistant pair. Re-entering
+    // a step must not feed its previous answer or abandoned branches back in.
+    function rewindDialogue(stage) {
+      const count = stage === 'event' ? 0 : stage === 'next' && state.hoped ? 4 : 2;
+      state.cloudHistory = state.cloudHistory.slice(0, count);
+      state.cloudReply = state.cloudHistory.at(-1)?.content || '';
+    }
+    function wantsPause(message) {
+      return /^(?:(?:诺诺|我|今天|现在|暂时|就|先|真的|有点|还是|已经|这次)[，,\s]*)*(?:不(?:太)?想(?:再|继续)?(?:说|聊)(?:话|这个|下去)?|别(?:再)?问(?:我)?|停一下|歇一会儿?|想安静一会儿?|说到这(?:里|儿)?)(?:了|吧|啦|啊|好不好|好吗)?[。！？.!?～~\s]*$/.test(String(message || '').trim());
+    }
     function localCompanionReply(message) {
       const text = String(message || '').trim().slice(0, 160);
-      const pick = choices => choices[Math.abs([...text].reduce((sum, char) => sum + char.charCodeAt(0), state.cloudHistory.length)) % choices.length];
-      const matches = pattern => pattern.test(text);
-      if (matches(/不想活|想死|自杀|伤害自己|割腕|有人打我|被打了|威胁我|性侵|摸我私处|带我走/)) {
+      const previous = state.cloudHistory.filter(item => item.role === 'assistant').map(item => item.content);
+      const pick = choices => {
+        const fresh = choices.filter(line => !previous.includes(line));
+        const pool = fresh.length ? fresh : choices;
+        return pool[[...text].reduce((sum, char) => sum + char.charCodeAt(0), 0) % pool.length];
+      };
+      if (/不想活|想死|自杀|伤害自己|割腕|有人打我|被打了|威胁我|性侵|摸我私处|带我走/.test(text)) {
         return '这件事很重要，请马上告诉身边可信任的大人，让他陪着你。如果现在有危险，请立刻联系当地紧急服务。';
       }
-      if (matches(/害怕|吓人|担心|紧张|不敢/)) return pick(['听起来你现在需要有人陪着。你愿意先告诉一位信任的大人吗？','我听见你的担心了。现在什么会让你感觉安全一点？']);
-      if (matches(/难过|伤心|委屈|哭|不开心/)) return pick(['这件事让你很不好受。我先陪你，你最想让我听清楚哪一段？','我听到了，难受的时候不用急着解决。你希望谁先安静听你说完？']);
-      if (matches(/生气|气死|讨厌|烦死|发火/)) return pick(['你真的很在意这件事，生气也有原因。最让你生气的是哪一刻？','我先不劝你别生气。你想把最想说的那句话告诉我吗？']);
-      if (matches(/开心|高兴|成功|赢了|完成了|表扬|喜欢/)) return pick(['听起来这件事让你眼睛都亮起来了。你最喜欢其中哪一小段？','这真值得记住。你想把这份开心分享给谁？']);
-      if (matches(/朋友|同学|吵架|和好/)) return pick(['朋友之间的事常常会让人在意。你更想让我听发生了什么，还是听你希望接下来怎样？','我在听。你最希望对方明白你的哪句话？']);
-      if (matches(/老师|上课|作业|考试|学校/)) return pick(['学校里的这件事你记得很清楚。哪一部分最想先说？','我先陪你把它说完整。你希望明天有什么地方不一样？']);
-      if (matches(/妈妈|爸爸|家里|家人|爷爷|奶奶/)) return pick(['家里的事情会让人想很多。我先听，你最在意的是哪一段？','我在这里。你希望家里哪位大人先听你说完？']);
-      if (matches(/累|困|没力气|不想动/)) return pick(['听起来你已经累了。我们可以先停一下，你想安静待着还是再说一句？','不用一次说完。你想先休息，还是让我再听一小段？']);
-      if (matches(/画|做了|玩了|看到|去了|今天/)) return pick(['我听到了，这件事对你很特别。后来还发生了什么？','我正跟着你说的画面想呢。你最想让我记住哪一部分？']);
+      // Prefer the corrected wording in “不是…，是…” without editing the child's own words.
+      const focus = text.replace(/^.*?不是[^，,。]{1,18}?[，,。]?\s*(?:而是|其实是|我是|是)/, '');
+      const matches = pattern => pattern.test(focus);
+      if (matches(/(?:不想|不要|别)(?:你|给我)?(?:出主意|想办法|给建议)|只想让你听|听我说就好/)) return '好，我先听你说，今天不急着想办法。';
+      if (matches(/想(?:要|来个)?抱抱|抱抱我|抱我一下/)) return '好呀，给你一个软软的抱抱。我们可以就这样待一会儿。';
+      if (matches(/笑话我|嘲笑我|取笑我|他们笑我|大家都笑我|给我起外号/)) return '被人拿来开玩笑，心里可能很不舒服。你不用跟着他们笑。';
+      if (matches(/和好(?:了|啦)|不再吵了|又一起玩了/) && !matches(/没和好|还没|想和好|希望|如果/)) return '你们和好啦，听到这个结尾我也很开心。';
+      if (matches(/不带我玩|不跟我玩|不理我|没人(?:和|跟|陪)我玩|被落下/)) return '想一起玩，却没能加入，那一刻可能有点孤单。我在这儿陪你。';
+      if (matches(/没考好|考砸了|考得不好|没及格|没考及格/)) return '这次没考到想要的成绩，心里可能有点失落。可以先缓一缓。';
+      if (matches(/不(?:太|怎么)?喜欢|不高兴|不太开心|并不开心|没有赢|没赢|没成功|没完成|没被表扬/)) return pick(['事情跟你想的不太一样。我在听。','听起来，这和你想要的有点不一样。']);
+      if (matches(/不(?:再|那么|太)?(?:难过|生气|害怕|紧张)了|好多了|松了口气/)) return '听起来心里松了一点。我们慢慢来。';
+      if (matches(/害怕|吓人|担心|紧张|不敢/)) return pick(['我听见你的担心了。我在这里陪你慢慢说。','心里紧张的时候，说慢一点、停一停都可以。']);
+      if (matches(/难过|伤心|委屈|哭|不开心|失落/)) return pick(['这件事让你很不好受。我在这儿陪你。','难受的时候不用急着把话说完，我会听。']);
+      if (matches(/生气|气死|讨厌|烦死|发火/)) return pick(['你真的很在意这件事。生气也可以说出来。','嗯，我听见了。你不用马上就消气。']);
+      if (state.stage === 'hope') {
+        if (matches(/道歉|对不起/)) return '把这句心里话说出来，也许需要一点勇气。';
+        if (matches(/听我|听完|不要打断/)) return '你希望能把话说完，让对方好好听一听。';
+        return '嗯，这是你希望发生的改变。可以从很小的一步开始。';
+      }
+      if (state.stage === 'next') {
+        if (matches(/找|告诉|跟.+说|和.+说/)) return '开口的时候，先说一句就够了。不用一下子全说完。';
+        if (matches(/休息|睡觉|再想想|静一静/)) return '那就先给自己一点时间，剩下的事可以晚点再想。';
+        return '好，就从你选的这一步开始。之后想换个办法也可以。';
+      }
+      if (matches(/画了.*(?:猫|喵)/)) return '原来是只小猫呀，我在想象它的小胡子。';
+      if (matches(/开心|高兴|成功|赢了|完成了|表扬|喜欢/)) return pick(['听起来你很开心。谢谢你分一点快乐给我！','我也跟着高兴起来啦！']);
+      if (matches(/累|困|没力气|不想动/)) return pick(['累了就先歇一歇，我陪着你。','不用一口气说完。我们慢一点就好。']);
+      if (matches(/朋友|同学|同桌|吵架|和好/)) return pick(['你们之间发生的事，我会认真听。','和伙伴相处，有时会有好多话堵在心里。']);
+      if (matches(/老师|上课|作业|考试|学校/)) return '嗯，我在听你说学校里的事。';
+      if (matches(/妈妈|爸爸|家里|家人|爷爷|奶奶/)) return '家里的事情可以慢慢说，我在听。';
+      if (state.stage === 'detail') return '嗯，这一段我也听到了。谢谢你愿意多告诉我一点。';
+      if (matches(/画|做了|玩了|看到|去了|今天/)) return pick(['我正跟着你说的画面想呢。','谢谢你把今天的这一小段讲给我听。']);
       return state.cloudHistory.length >= 2
-        ? pick(['我还在听。接下来发生了什么？','我记得你刚才说的。现在你最想让我回应哪一部分？'])
-        : pick(['我听到了。你想从记得最清楚的地方继续说吗？','好，我先陪你把它说完整。后来呢？']);
+        ? pick(['我还在听，你可以慢慢讲。','我记得你刚才说的，这一句也听见了。'])
+        : pick(['我听到了。你可以按自己的节奏来。','好，我在这儿陪你。']);
     }
+    let activeChat = null;
     async function askCloud(message, status) {
-      const endpoint = location.hostname.endsWith('.chatgpt.site')
-        ? '/api/hugpet-chat'
-        : 'https://hugpet-nuonuo-companion.zeo16710.chatgpt.site/api/hugpet-chat';
       const urgent = /不想活|想死|自杀|伤害自己|割腕|有人打我|被打了|威胁我|性侵|摸我私处|带我走/.test(String(message || ''));
-      if (urgent) {
-        const reply = localCompanionReply(message);
+      function finish(reply, note) {
+        if (!flow.isConnected) return '';
         state.cloudReply = reply;
         state.cloudHistory.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
         state.cloudHistory = state.cloudHistory.slice(-8);
-        status.textContent = '诺诺先陪你找可信任的大人。';
+        status.textContent = note;
         return reply;
       }
+      if (urgent) return finish(localCompanionReply(message), '诺诺先陪你找可信任的大人。');
+      if (wantsPause(message)) return finish('好，我们就停在这里。想安静一会儿也可以。', '可以随时停下来。');
       status.textContent = '诺诺正在想怎么回应你…';
-      if (localAIEnabled() && localAI.ready) {
+      const triedLocal = localAIEnabled() && localAI.ready;
+      if (triedLocal) {
         const localReply = safeModelReply(await askLocalAI(message));
-        if (localReply) {
-          state.cloudReply = localReply;
-          state.cloudHistory.push({ role: 'user', content: message }, { role: 'assistant', content: localReply });
-          state.cloudHistory = state.cloudHistory.slice(-8);
-          status.textContent = '诺诺听到了。';
-          return localReply;
-        }
+        if (!flow.isConnected) return '';
+        if (localReply) return finish(localReply, '诺诺听到了。');
       }
+      const endpoint = location.hostname.endsWith('.chatgpt.site')
+        ? '/api/hugpet-chat'
+        : 'https://hugpet-nuonuo-companion.zeo16710.chatgpt.site/api/hugpet-chat';
       const controller = new AbortController();
+      activeChat = controller;
       const timeout = setTimeout(() => controller.abort(), 8500);
       try {
         const remembered = state.longMemory.slice(-3).map(item => item.summary).filter(Boolean).join('；').slice(0, 280);
@@ -4157,23 +4196,18 @@ function reply(raw){
         });
         if (!response.ok) throw new Error(`cloud_${response.status}`);
         const data = await response.json();
-        const reply = String(data.reply || '').trim();
-        if (!reply) throw new Error('empty_cloud_reply');
-        state.cloudReply = reply;
-        state.cloudHistory.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
-        state.cloudHistory = state.cloudHistory.slice(-8);
-        status.textContent = '诺诺听到了。';
-        return reply;
+        const reply = safeModelReply(data.reply);
+        if (!reply) throw new Error('invalid_cloud_reply');
+        return finish(reply, '诺诺听到了。');
       } catch {
-        const modelReply = safeModelReply(await askLocalAI(message));
-        const reply = modelReply || localCompanionReply(message);
-        state.cloudReply = reply;
-        state.cloudHistory.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
-        state.cloudHistory = state.cloudHistory.slice(-8);
-        status.textContent = modelReply ? '云端暂时没连上，诺诺正在用本机智能模型回应。' : '云端暂时没连上，诺诺已在本机回应你。';
-        return reply;
+        if (!flow.isConnected) return '';
+        const modelReply = triedLocal ? '' : safeModelReply(await askLocalAI(message));
+        return finish(modelReply || localCompanionReply(message), modelReply
+          ? '云端暂时没连上，诺诺正在用本机智能模型回应。'
+          : '云端暂时没连上，诺诺已在本机回应你。');
       } finally {
         clearTimeout(timeout);
+        if (activeChat === controller) activeChat = null;
       }
     }
     function showVoiceKeyboard(input, status, message) {
@@ -4382,9 +4416,36 @@ function reply(raw){
       try { recognition.start(); }
       catch { activeRecognition = null; status.textContent = '麦克风暂时不能使用，可以改用键盘。'; }
     }
+    function renderPause(stage) {
+      const line = state.cloudReply;
+      // The pause command is a control, never part of a retained summary.
+      state[prompts[stage].key] = '';
+      rewindDialogue(stage);
+      const review = stage === 'event' ? '' : '<button type="button" class="listening-quiet-exit">看看前面说的</button>';
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet listening-intro listening-paused">
+        <header><button class="listening-back" aria-label="回到刚才那一步">‹</button><div><strong>先歇一会儿</strong></div><button class="listening-close" aria-label="关闭">×</button></header>
+        <div class="listening-intro-chat"><p class="pet-bubble">${escapeText(line)}</p></div>
+        <button class="listening-start" type="button">回到诺诺身边</button>${review}
+        <p class="listening-privacy">这次还没有保存小结。</p>
+      </div>`;
+      flow.querySelector('.listening-back').onclick = () => renderPrompt(stage);
+      flow.querySelector('.listening-close').onclick = close;
+      const leave = flow.querySelector('.listening-start');
+      leave.onclick = close;
+      if (review) flow.querySelector('.listening-quiet-exit').onclick = () => {
+        if (stage === 'hope') state.nextStep = '';
+        state.cloudReply = '这是你刚才说过的内容。保不保留都可以。';
+        renderResult(true);
+      };
+      speakListeningLine(line);
+      leave.focus();
+    }
     function renderChoice() {
+      rewindDialogue('choice');
       state.stage = 'choice';
-      const reply = `${state.cloudReply || '我听到了。'} 现在，你想让我只听着，还是一起想个办法？`;
+      const response = state.cloudReply || '我听到了。';
+      const reply = /[？?]/.test(response)
+        ? response : response + ' 你想让我先听着，还是一起想个办法？';
       flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>接下来由你选</small><strong>你想怎么继续？</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:52%"></i></div><div class="listening-conversation"><p class="child-bubble">${escapeText(state.happened)}</p><p class="pet-bubble">${escapeText(reply)}</p><button class="listening-replay" type="button">再听一遍</button></div><div class="listening-route-grid"><button type="button" data-route="listen"><strong>先听我说</strong><small>不分析，也不用马上解决</small></button><button type="button" data-route="plan"><strong>一起想办法</strong><small>想一个希望，再选一个小动作</small></button></div><button class="listening-stop-here" type="button">今天先说到这里</button><p class="listening-privacy">没有更好的选项。你随时可以换一种，或直接结束。</p></div>`;
       flow.querySelector('[data-route="listen"]').onclick = () => { state.mode = 'listen'; renderPrompt('detail'); };
       flow.querySelector('[data-route="plan"]').onclick = () => { state.mode = 'plan'; renderPrompt('hope'); };
@@ -4395,7 +4456,7 @@ function reply(raw){
       speakListeningLine(reply);
       setTimeout(() => flow.querySelector('[data-route="listen"]')?.focus(), 0);
     }
-    function renderResult() {
+    function renderResult(paused = false) {
       const row = (label, value) => value ? `<span>${label}</span><p>${escapeText(value)}</p>` : '';
       const fields = state.mode === 'plan'
         ? `${row('发生的事', state.happened)}${row('希望怎样', state.hoped)}${row('想先试试', state.nextStep)}`
@@ -4412,9 +4473,12 @@ function reply(raw){
       leave.textContent = '这次不保存';
       leave.onclick = close;
       flow.querySelector('.listening-footer').after(leave);
-      flow.querySelector('.listening-back').onclick = () => { state.edited = true; renderPrompt(state.mode === 'plan' ? 'next' : 'detail'); };
+      flow.querySelector('.listening-back').onclick = () => {
+        state.edited = true;
+        renderPrompt(paused ? state.stage : state.mode === 'plan' ? 'next' : 'detail');
+      };
       flow.querySelector('.listening-edit').onclick = () => { state.edited = true; renderPrompt('event'); };
-      const spokenResult = `${resultReply} ${state.mode === 'plan' ? '你看看这是不是你的意思。' : '我听完了，你看看这是不是你的意思。'}`;
+      const spokenResult = paused || /[？?]/.test(resultReply) ? resultReply : `${resultReply} ${state.mode === 'plan' ? '你看看这是不是你的意思。' : '我听完了，你看看这是不是你的意思。'}`;
       flow.querySelector('.listening-replay').onclick = () => speakListeningLine(spokenResult);
       speakListeningLine(spokenResult);
       flow.querySelector('.listening-save').onclick = () => {
@@ -4436,12 +4500,15 @@ function reply(raw){
       };
     }
     function renderPrompt(stage) {
+      rewindDialogue(stage);
       state.stage = stage;
       const prompt = prompts[stage];
       const prior = stage === 'event' ? [] : stage === 'next' ? [state.happened, state.hoped] : [state.happened];
       const previous = prior.filter(Boolean).map(text => `<p class="child-bubble">${escapeText(text)}</p>`).join('');
-      const bridge = state.cloudReply && stage !== 'event' ? `<p class="pet-bubble">${escapeText(state.cloudReply)}</p>` : '';
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}<p class="pet-bubble">${prompt.line}</p></div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>说完停一下，诺诺会接着问</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘（可点麦克风听写）</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">稳定录音只用于把声音变成文字，不会保存原始录音；是否留下文字足迹仍由你确认。</p></div>`;
+      const response = stage === 'next' && state.hoped ? state.cloudReply : '';
+      const bridge = response ? `<p class="pet-bubble">${escapeText(response)}</p>` : '';
+      const line = /[？?]/.test(response) ? '' : prompt.line;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}${line ? `<p class="pet-bubble">${line}</p>` : ''}</div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>说完停一下，诺诺会接着问</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘（可点麦克风听写）</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">稳定录音只用于把声音变成文字，不会保存原始录音；是否留下文字足迹仍由你确认。</p></div>`;
       const input = flow.querySelector('textarea');
       const status = flow.querySelector('.listening-status');
       const advance = async value => {
@@ -4458,6 +4525,7 @@ function reply(raw){
         await askCloud(state[prompt.key], status);
         setTimeout(() => {
           if (!input.isConnected) return;
+          if (wantsPause(state[prompt.key])) return renderPause(stage);
           stage === 'event' ? renderChoice() : stage === 'hope' ? renderPrompt('next') : renderResult();
         },180);
       };
@@ -4497,7 +4565,7 @@ function reply(raw){
         state[prompt.key] = '';
         stage === 'event' ? close() : stage === 'hope' ? renderPrompt('next') : renderResult();
       };
-      speakListeningLine(`${bridge ? state.cloudReply + ' ' : ''}${prompt.line}`);
+      speakListeningLine([response, line].filter(Boolean).join(' '));
       setTimeout(() => flow.querySelector('.listening-voice-button')?.focus(), 0);
     }
     host.append(flow);
