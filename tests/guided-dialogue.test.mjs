@@ -37,6 +37,21 @@ test('spoken negation, corrections and resolutions do not trigger the opposite e
   assert.doesNotMatch(reply('我不生气了'), /消气/);
 });
 
+test('a declined hug is respected without mistaking a request or a quotation for a refusal', async () => {
+  let requests = 0;
+  const chat = dialog({fetch: async () => { requests++; throw Error('offline'); }});
+  assert.match(await chat.send('诺诺，不要抱我。'), /不抱/);
+  assert.equal(requests, 0);
+  for (const text of ['我不想抱抱', '不要抱我', '诺诺，先别抱我了。', '现在不想要抱抱', '不要抱抱，陪我坐一会']) {
+    assert.match(chat.localCompanionReply(text), /不抱/);
+  }
+  for (const text of ['我想抱抱', '可以抱抱我吗', '我不是不想抱抱，我是想抱抱']) {
+    assert.match(chat.localCompanionReply(text), /软软的抱抱/);
+  }
+  assert.doesNotMatch(chat.localCompanionReply('他说不要抱我'), /好，我们不抱/);
+  assert.match(chat.localCompanionReply('不要抱我，有人打我'), /可信任的大人/);
+});
+
 test('an explicit pause stays local, while quoted speech or a negative preference continues', async () => {
   let requests = 0;
   const chat = dialog({ fetch: async () => { requests++; throw Error('offline'); } });

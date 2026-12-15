@@ -15,7 +15,9 @@ for (let index = brace; index < html.length; index += 1) {
 }
 assert.notEqual(end, -1, 'local dialogue function is complete');
 
-const source = html.slice(start, end);
+const boundary = html.indexOf('function declinesHug(message)');
+assert.ok(boundary >= 0 && boundary < start);
+const source = html.slice(boundary, end);
 const state = { cloudHistory: [] };
 const reply = new Function('state', `${source}; return localCompanionReply;`)(state);
 

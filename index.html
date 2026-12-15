@@ -4189,6 +4189,9 @@ function reply(raw){
     function wantsPause(message) {
       return /^(?:(?:诺诺|我|今天|现在|暂时|就|先|真的|有点|还是|已经|这次)[，,\s]*)*(?:不(?:太)?想(?:再|继续)?(?:说|聊)(?:话|这个|下去)?|别(?:再)?问(?:我)?|停一下|歇一会儿?|想安静一会儿?|说到这(?:里|儿)?)(?:了|吧|啦|啊|好不好|好吗)?[。！？.!?～~\s]*$/.test(String(message || '').trim());
     }
+    function declinesHug(message) {
+      return /^(?:(?:诺诺|我|现在|今天|暂时|还是|先)[，,\s]*)*(?:不(?:太)?想(?:要)?|不要|别)(?:再|你|被你)?抱(?:抱)?(?:我|一下)?(?:了|啦|吧)?(?:[，,。！？.!?\s]|$)/.test(String(message || '').trim());
+    }
     function localCompanionReply(message) {
       const text = String(message || '').trim().slice(0, 160);
       const previous = state.cloudHistory.filter(item => item.role === 'assistant').map(item => item.content);
@@ -4203,6 +4206,7 @@ function reply(raw){
       // Prefer the corrected wording in “不是…，是…” without editing the child's own words.
       const focus = text.replace(/^.*?不是[^，,。]{1,18}?[，,。]?\s*(?:而是|其实是|我是|是)/, '');
       const matches = pattern => pattern.test(focus);
+      if (declinesHug(focus)) return '好，我们不抱。我就在旁边陪你。';
       if (matches(/(?:不想|不要|别)(?:你|给我)?(?:出主意|想办法|给建议)|只想让你听|听我说就好/)) return '好，我先听你说，今天不急着想办法。';
       if (matches(/想(?:要|来个)?抱抱|抱抱我|抱我一下/)) return '好呀，给你一个软软的抱抱。我们可以就这样待一会儿。';
       if (matches(/笑话我|嘲笑我|取笑我|他们笑我|大家都笑我|给我起外号/)) return '被人拿来开玩笑，心里可能很不舒服。你不用跟着他们笑。';
@@ -4292,6 +4296,7 @@ function reply(raw){
         return reply;
       }
       if (urgent) return finish(localCompanionReply(message), '诺诺先陪你找可信任的大人。');
+      if (declinesHug(message)) return finish(localCompanionReply(message), '诺诺听到了。');
       if (wantsPause(message)) return finish('好，我们就停在这里。想安静一会儿也可以。', '可以随时停下来。');
       status.textContent = '诺诺正在想怎么回应你…';
       // Another tab may have forgotten or restricted a memory since this screen opened.
