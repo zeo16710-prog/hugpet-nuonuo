@@ -4193,14 +4193,82 @@ function reply(raw){
       return /^(?:(?:诺诺|我|现在|今天|暂时|还是|先)[，,\s]*)*(?:不(?:太)?想(?:要)?|不要|别)(?:再|你|被你)?抱(?:抱)?(?:我|一下)?(?:了|啦|吧)?(?:[，,。！？.!?\s]|$)/.test(String(message || '').trim());
     }
     // Only noun labels from this list can appear in the rehearsal. Never quote arbitrary names or details.
+    // The child may care about being included, or about keeping an agreed turn.
+    function playConcern(text) {
+      const s = String(text || '').replace(/[，,。！？!?\s]/g, '');
+      if (/不是(?:他|她|他们|她们)?不带我玩|没有不|没说不|已经一起玩|后来.{0,4}带我玩了|我没让|我不让[他她]|我不带[他她]|我不想(?:和|跟|一起)/.test(s)) return '';
+      if (/不让我排队|插(?:了我[的]?|我[的]?)?队|抢了?我的位置|明明(?:该|轮到|到)我|说好(?:了)?轮流|不肯轮流|不轮流|跳过我|还没轮到我|总轮不到我/.test(s) && !/我插队|我插了队|没插队|没有插队|我抢了/.test(s)) return 'turn';
+      if (/不(?:让|带|叫)我(?:一起|跟[他她]们一起)?(?:玩|参加|加入)|不(?:跟|和)我(?:一起)?玩|没人(?:愿意)?(?:跟|和|陪)我玩|我想加入[他她]们|我也想跟[他她]们玩/.test(s)) return 'join';
+      return '';
+    }
+    function playContext() {
+      if (state.stage === 'chat') return state.practice?.kind === 'play' ? state.practice : null;
+      if (!['hope','detail','next'].includes(state.stage)) return null;
+      const need = playConcern(state.happened);
+      return need ? {need, step:state.stage} : null;
+    }
+    function playTurn(message) {
+      const s = String(message || '').replace(/[，,。！？!?\s]/g, '');
+      const prior = playContext();
+      const topic = playConcern(s);
+      if (!topic && !prior) return null;
+      const need = topic || prior.need;
+      const turn = (line, step) => ({line, next: step ? {kind:'play', need, step} : null});
+      const guided = state.stage !== 'chat';
+      const turnTaking = need === 'turn';
+      const joinLine = /我也想|我想加入/.test(s) ? '你也想和他们一起玩。' : '这次没能一起玩。';
+      const opening = turnTaking ? '你在意的是轮到谁、大家怎么排的。' : joinLine;
+      const request = turnTaking ? '我们一起看看，刚刚排到谁了？' : '下一轮我可以一起玩吗？';
+      const wantsHelp = /怎么说|怎么办|教我|帮我想|想办法|练一句|练练|一起想|我想试试|我想练/.test(s) && !/别教|不要教|不想练|不想想办法/.test(s);
+      const noAdvice = /只想让你听|只想说|先听|听我说|别给我出主意|不想想办法|别教我|不要教我|不想练|不想要建议/.test(s);
+      const declined = /[他她]们?(?:还是|又|已经)?(?:说不行|说不可以|说不要|不同意|拒绝了?我|不答应|说人满了)|(?:问过|问了|试过|试了).{0,6}(?:不让|不行)|[他她]们?还是不让我玩/.test(s);
+      const done = /已经一起玩了|后来.{0,4}带我玩了|现在轮到我了|我们和好了|[他她]们?同意了/.test(s);
+      const walkAway = /不想再?加入|不想再?(?:跟[他她]们?|和[他她]们?|一起)?玩|不想再?问|不练了|算了吧|想自己玩|去玩别的|找别人玩/.test(s);
+      if (/(?:我|那就|不然)(?:就|也|要|去|想|准备|打算|先|会|再){0,4}(?:打[他她你]|揍[他她你]|踢[他她你]|推[他她你]|打回去|报复|动手)/.test(s)) {
+        return turn('先别动手，和对方离远一点。可以找老师说：“我需要你陪我冷静一下。”');
+      }
+      if (state.stage === 'event') return turn(opening);
+      if (done) return turn('嗯，后来事情有了变化。谢谢你把后面这一段也讲给我。');
+      if (walkAway) return turn('好，先不去问也可以。你可以自己选接下来想做的事。');
+      if (state.stage === 'detail' || noAdvice || (prior?.step === 'listen' && !wantsHelp)) {
+        if (declined) return turn('嗯，你在意的是对方说了“不行”。我听着。','listen');
+        const feeling = s.match(/难过|伤心|委屈|生气/);
+        if (feeling && !/不|没|并非|才怪/.test(s)) return turn('嗯，你说的这份' + feeling[0] + '，我听见了。','listen');
+        if (!guided && !topic && /讲个故事|陪我玩|你喜欢什么颜色/.test(s)) return null;
+        return turn(topic ? opening + '你慢慢说，我听着。' : '嗯，这一段我也听到了。','listen');
+      }
+      if (declined) return turn(turnTaking
+        ? '如果大家说法不一样，可以先不争，请老师陪你们一起弄清轮流的规则。'
+        : '如果他们说不行，可以先不再问。你可以找别的伙伴，或者先做自己喜欢的事。','declined');
+      if (/我不敢|不敢问|怕[他她]|说不出口/.test(s)) return turn('不必一个人去问。可以先找信任的老师或家人，告诉他你想有人陪着。');
+      if (state.stage === 'next') return turn('这是你自己想到的一步。到时候想换个办法也可以。');
+      if (state.stage === 'hope') {
+        if (/老师|大人|家人/.test(s)) return turn('可以从这句开始：“老师，我想说说刚才玩游戏的事。”');
+        if (wantsHelp || /一起玩|加入|轮流|排队|轮到|公平|下一局|下一轮/.test(s)) return turn('你可以试着问：“' + request + '”也可以换成你自己的话。');
+        return turn('嗯，我听到了你的希望。可以按自己的想法选一小步。');
+      }
+      if (prior?.step === 'declined' && /那我呢|都不行|没有别[人的]|没朋友|一个人|没人|怎么办/.test(s)) return turn('你可以去找信任的老师，说：“课间我没找到一起玩的伙伴，能陪我想想吗？”');
+      if (!topic && prior?.step === 'offer' && /想和[他她]们玩|想一起玩|想参加|想加入|该我了/.test(s)) return turn('嗯，你心里有个想法了。愿意先在这里试着说一句吗？','offer');
+      if (prior?.step === 'try' && /我可以|能不能|可以吗|让我参加|轮到谁|排到谁|按顺序|下一轮|下一局/.test(s) && !/打|揍|抢|不然|威胁/.test(s)) return turn('我听懂了。你可以用自己的说法，也可以先不去问。','asked');
+      if (wantsHelp || (prior?.step === 'offer' && /^(?:好呀?|可以|想|嗯嗯?|行|好啊|试试)$/.test(s))) return turn('可以试试这句：“' + request + '”你也可以换个说法。','try');
+      if (topic || /想和[他她]们玩|想一起玩|想参加|想加入|该我了/.test(s)) return turn(opening + '想练一句怎么开口吗？只想接着讲也可以。','offer');
+      if (/不想练|接着讲|继续说|听着就好/.test(s)) return turn('好，我先听你讲。','listen');
+      if (/是我不好吗|是我的错吗|不喜欢我吗|我做错了吗/.test(s)) return turn('单凭这一次，还不知道对方怎么想。你不用急着怪自己。','listen');
+      return null;
+    }
     function peerSupportLine(message) {
       const s = String(message || '').replace(/[，,。\s]/g, '');
       const urgent = /不想活|想死|自杀|伤害自己|割腕|有人打我(?!电话|的电话)|被打了|威胁我|性侵|摸我私处|带我走/.test(s);
       if (urgent) return '这件事很重要，请马上告诉身边可信任的大人，让他陪着你。如果现在有危险，请立刻联系当地紧急服务。';
-      if (/(?:威胁我|堵住我|堵我|围住我|逼我交钱|抢我钱|不让我走|扬言要打我|说要打我|(?:他|她|他们|她们|同学|有人|学长)(?:现在|正在|又|还|一直|要|在)?(?:打我(?!电话|的电话)|踢我|推我|揍我))/.test(s)) {
+      if (/(?:堵住我|堵我|围住我|逼我交钱|抢我钱|不让我走|扬言要打我|说要打我|(?:告状|告诉老师|告诉家长|告诉大人|敢说出去).{0,6}(?:打我|揍我|找我算账|报复我|打你|揍你)|(?:他|她|他们|她们|同学|有人|学长)(?:现在|正在|又|还|一直|要|在)?(?:打我(?!电话|的电话)|踢我|推我|揍我))/.test(s)) {
         return '先去找身边的老师或可信任的大人，告诉他：“我需要你现在就帮我。”如果有紧急危险，请立刻联系当地紧急服务。';
       }
-      if (/(?:每天|天天|老是|总是|经常|好几次|一群人|高年级|好几个同学).{0,10}(?:欺负我|抢我|拿走我的|藏我的|给我起外号|嘲笑我|笑话我|孤立我|不让我参加|不带我玩)|(?:欺负我|抢我的.{1,5}|嘲笑我).{0,5}(?:好几次|很多次)|(?:他们|同学|有人)(?:在)?欺负我/.test(s)) {
+      const repeated = /每天|天天|每次|总是|老是|一直都|好几次|很多次|好几天|经常/;
+      const isolation = /(?:叫|让|逼|要求)(?:大家|别人|所有人|其他同学|全班)(?:都)?(?:不要|别|不许|不能|不)(?:跟我玩|和我玩|理我|带我玩)/;
+      const pattern = playContext() && /^(?:他们|她们|他|她|同学|已经|这|可他们|可是他们|不是一次|不止一次)*(?:每天|天天|每次|总是|老是|一直|好几次|很多次|好几天|经常)(?:都)?(?:这样|是这样|这么做|这么说)?(?:了|的)?[！!?？]*$/.test(s);
+      if (pattern || isolation.test(s) ||
+        (playConcern(s) && (repeated.test(s) || /高年级|一群人|好几个同学/.test(s))) ||
+        /(?:每天|天天|老是|总是|经常|好几次|一群人|高年级|好几个同学).{0,10}(?:欺负我|抢我|拿走我的|藏我的|给我起外号|嘲笑我|笑话我|孤立我|不让我参加|不带我玩)|(?:欺负我|抢我的.{1,5}|嘲笑我).{0,5}(?:好几次|很多次)|(?:他们|同学|有人)(?:在)?欺负我/.test(s)) {
         return '谢谢你告诉我。你不用一个人解决。可以找信任的老师或家人说：“这件事让我很困扰，请你帮帮我。”如果没人帮忙，就再找一位大人。';
       }
       return '';
@@ -4358,7 +4426,8 @@ function reply(raw){
         return reply;
       }
       const support = peerSupportLine(message);
-      const previousPractice = state.stage === 'chat' ? state.practice : null;
+      const previousPractice = state.stage === 'chat' && state.practice?.kind !== 'play' ? state.practice : null;
+      const play = !support && !declinesHug(message) && !wantsPause(message) ? playTurn(message) : null;
       state.practice = null;
       if (support) {
         // Do not relay a safety disclosure as history on the following turn.
@@ -4368,6 +4437,10 @@ function reply(raw){
       }
       if (declinesHug(message)) return finish(localCompanionReply(message), '诺诺听到了。');
       if (wantsPause(message)) return finish('好，我们就停在这里。想安静一会儿也可以。', '可以随时停下来。');
+      if (play) {
+        if (state.stage === 'chat') state.practice = play.next;
+        return finish(play.line, '诺诺已在本机回应你。');
+      }
       if (state.stage === 'chat') {
         const turn = belongingsTurn(message, previousPractice);
         if (turn) {

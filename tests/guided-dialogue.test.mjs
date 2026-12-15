@@ -90,6 +90,69 @@ test('a safety disclosure interrupts rehearsal and is not attached to a later re
   assert.doesNotMatch(await chat.send('有人打我电话'), /紧急服务/);
 });
 
+test('joining a game is optional, a refusal does not lead to pressure to ask again', async () => {
+  for (const deviceOnly of [true, false]) {
+    let calls = 0;
+    const chat = dialog({fetch: async () => {calls++; throw Error('offline');}});
+    Object.assign(chat.state, {stage:'chat',deviceOnly});
+    const send = chat.send;
+    const opening = await send('他们不带我玩');
+    assert.match(opening, /一起玩/);
+    assert.doesNotMatch(opening, /孤单|伤心|欺负/);
+    const practice = await send('好呀');
+    assert.match(practice, /下一轮我可以一起玩/);
+    assert.match(await send('我可以参加下一轮吗'), /先不去问/);
+    assert.match(await send('我问了，他们说不行'), /不再问/);
+    assert.match(await send('也没有别的伙伴怎么办'), /老师/);
+    assert.equal(calls, 0);
+    assert.equal(chat.state.practice, null);
+  }
+});
+
+test('waiting for a turn and wanting to join are not the same request', async () => {
+  const chat = dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  await chat.send('我想加入他们');
+  assert.match(await chat.send('不是，是明明该我了'), /轮到谁/);
+  assert.match(await chat.send('该怎么说'), /排到谁/);
+  assert.match(await chat.send('他们不同意'), /老师/);
+  await chat.send('他们不让我一起玩');
+  assert.match(await chat.send('我想自己玩'), /自己选/);
+  assert.equal(chat.state.practice, null);
+  assert.doesNotMatch(await chat.send('我没有插队'), /轮到谁/);
+  assert.match(await chat.send('讲个故事'), /扣子/);
+});
+
+test('repetition across messages and intentional group isolation interrupt practice', async () => {
+  const chat = dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  for (const line of ['他们每次都这样','已经好几次了','他们天天不跟我玩','她让全班都不要理我','他说告诉老师就打我']) {
+    await chat.send('同学不让我玩');
+    const response = await chat.send(line);
+    assert.match(response, /老师|大人/);
+    assert.doesNotMatch(response, /下一轮|和好|道歉|你可以再问/);
+    assert.equal(chat.state.practice, null);
+  }
+  assert.doesNotMatch(await chat.send('我每天都玩积木'), /大人/);
+});
+
+test('the guided listener reflects a detail without practising, the plan uses a concrete request', async () => {
+  const chat = dialog();
+  Object.assign(chat.state,{stage:'event',happened:'他们不带我玩',deviceOnly:true});
+  assert.doesNotMatch(await chat.send(chat.state.happened), /？/);
+  chat.state.stage = 'detail';
+  const listening = await chat.send('我只是觉得委屈');
+  assert.match(listening, /委屈/);
+  assert.doesNotMatch(listening, /可以试|应该|？/);
+  assert.match(await chat.send('每次都这样'), /老师/);
+  chat.state.stage = 'hope';
+  assert.match(await chat.send('我希望下一轮一起玩'), /我可以一起玩吗/);
+  chat.state.stage = 'next';
+  assert.doesNotMatch(await chat.send('我想先等一会儿'), /？/);
+  assert.match(await chat.send('那我就去打他们'), /先别动手/);
+  assert.doesNotMatch(await chat.send('我不想打他们'), /先别动手/);
+});
+
 test('spoken negation, corrections and resolutions do not trigger the opposite emotion', () => {
   const reply = dialog().localCompanionReply;
   for (const text of ['我不喜欢这样', '我没赢', '我不太开心', '我没被表扬']) {
