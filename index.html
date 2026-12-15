@@ -3954,17 +3954,28 @@ function reply(raw){
       button.disabled = false;
       button.setAttribute('aria-pressed', 'false');
       button.querySelector('strong').textContent = '说给诺诺听';
-      button.querySelector('small').textContent = '说完停一下，诺诺会接着问';
+      button.querySelector('small').textContent = voiceHint();
     }
     function stopVoiceCapture(discard = false) {
       const capture = activeVoiceCapture;
       if (!capture) return;
       capture.discard ||= discard;
       clearTimeout(capture.timer);
+      if (discard) activeVoiceCapture = null;
+      else if (capture.button.isConnected) {
+        capture.button.disabled = true;
+        capture.button.setAttribute('aria-pressed','false');
+        capture.button.querySelector('strong').textContent = '正在结束录音';
+        capture.button.querySelector('small').textContent = '不用再点了';
+      }
       try { if (capture.recorder.state !== 'inactive') capture.recorder.stop(); } catch {}
       capture.stream?.getTracks().forEach(track => track.stop());
     }
+    function hasVoiceActivity() {
+      return Boolean(activeVoiceCapture || voicePermissionPending || voiceTranscriptionController || activeRecognition);
+    }
     function handleVoicePageHide() {
+      const interrupted = hasVoiceActivity();
       voiceRequestToken++;
       const current = activeRecognition;
       activeRecognition = null;
@@ -3973,11 +3984,14 @@ function reply(raw){
       voiceTranscriptionController?.abort();
       voiceTranscriptionController = null;
       stopVoiceCapture(true);
+      if (interrupted) {
+        resetVoiceButton();
+        const status = flow.querySelector('.listening-status');
+        if (status) status.textContent = '语音已停止，可以重新说或打字。';
+      }
     }
     function handleVoiceVisibility() {
-      if (!document.hidden || (!activeVoiceCapture && !voicePermissionPending && !voiceTranscriptionController && !activeRecognition)) return;
-      handleVoicePageHide();
-      resetVoiceButton();
+      if (document.hidden && hasVoiceActivity()) handleVoicePageHide();
     }
     function close() {
       activeChat?.abort();
@@ -4229,6 +4243,10 @@ function reply(raw){
       try { browserSpeechFailed = sessionStorage.getItem('hugpet.speech.network-unavailable') === 'true'; } catch {}
       return appleMobile || safari || browserSpeechFailed;
     }
+    function voiceHint() {
+      const manual = prefersStableRecording() || !(window.SpeechRecognition || window.webkitSpeechRecognition);
+      return manual ? '点一下开始，说完再点一下发送' : '说完停一下，诺诺会回应你';
+    }
     function recordingMimeType() {
       if (!window.MediaRecorder) return '';
       return ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus']
@@ -4253,8 +4271,8 @@ function reply(raw){
             throw error;
           }
           const data = await response.json();
-          const words = String(data.text || '').trim().slice(0, 160);
-          if (!words) throw new Error('empty_transcription');
+          const words = typeof data?.text === 'string' ? data.text.trim().slice(0, 160) : '';
+          if (!words) throw Object.assign(new Error('empty_transcription'), { retryable: false });
           return words;
         } catch (error) {
           lastError = error;
@@ -4282,41 +4300,46 @@ function reply(raw){
       voicePermissionPending = true;
       button.disabled = true;
       status.textContent = '正在打开麦克风…';
+      let stream;
       try {
         window.speechSynthesis?.cancel();
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
-        voicePermissionPending = false;
-        if (requestToken !== voiceRequestToken || !flow.isConnected) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+        if (requestToken !== voiceRequestToken || !flow.isConnected || !button.isConnected) {
           stream.getTracks().forEach(track => track.stop());
           return;
         }
+        voicePermissionPending = false;
         const mimeType = recordingMimeType();
         const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
         const chunks = [];
-        const capture = { recorder, stream, timer: 0, discard: false };
+        const capture = { recorder, stream, button, timer: 0, discard: false };
         activeVoiceCapture = capture;
         recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
         recorder.onerror = () => {
           capture.discard = true;
           clearTimeout(capture.timer);
-          if (activeVoiceCapture === capture) activeVoiceCapture = null;
           stream.getTracks().forEach(track => track.stop());
+          if (requestToken !== voiceRequestToken || activeVoiceCapture !== capture || !button.isConnected) return;
+          activeVoiceCapture = null;
           resetVoiceButton();
           showVoiceKeyboard(input, status, '录音没有成功，已打开键盘；可以点系统键盘麦克风继续说。');
         };
         recorder.onstop = async () => {
           clearTimeout(capture.timer);
           stream.getTracks().forEach(track => track.stop());
-          if (activeVoiceCapture === capture) activeVoiceCapture = null;
-          if (capture.discard || !flow.isConnected) return;
-          resetVoiceButton();
+          if (capture.discard || requestToken !== voiceRequestToken || activeVoiceCapture !== capture || !button.isConnected) return;
+          activeVoiceCapture = null;
           const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
           if (blob.size < 64) {
+            resetVoiceButton();
             status.textContent = '这次没录到完整声音，可以再说一次。';
             return;
           }
           status.textContent = '正在把声音变成文字…';
           button.disabled = true;
+          button.setAttribute('aria-pressed','false');
+          button.querySelector('strong').textContent = '正在听这段话';
+          button.querySelector('small').textContent = '打字可停止等待';
           try {
             const words = await requestTranscription(blob, status, requestToken);
             if (requestToken !== voiceRequestToken || !flow.isConnected) return;
@@ -4325,19 +4348,27 @@ function reply(raw){
             state.source = 'voice';
             status.textContent = `听到了：${words}`;
             await onHeard?.(words);
-          } catch {
+          } catch (error) {
             if (requestToken !== voiceRequestToken || !flow.isConnected) return;
-            button.disabled = false;
+            resetVoiceButton();
+            if (error?.message === 'empty_transcription') {
+              status.textContent = '这次没听清，可以重新说一次，或改用键盘。';
+              return;
+            }
             showVoiceKeyboard(input, status, '这次没能把声音变成文字，已打开键盘；可以点系统键盘麦克风继续说。');
           }
         };
         recorder.start(250);
+        button.disabled = false;
         button.setAttribute('aria-pressed', 'true');
         button.querySelector('strong').textContent = '说完了，发送给诺诺';
         button.querySelector('small').textContent = '再点一次结束，最多录 12 秒';
         status.textContent = '诺诺在听…说完再点一下';
-        capture.timer = setTimeout(() => stopVoiceCapture(false), 12_000);
+        capture.timer = setTimeout(() => {
+          if (activeVoiceCapture === capture) stopVoiceCapture(false);
+        }, 12_000);
       } catch {
+        stream?.getTracks().forEach(track => track.stop());
         if (requestToken !== voiceRequestToken || !flow.isConnected) return;
         voicePermissionPending = false;
         activeVoiceCapture = null;
@@ -4374,7 +4405,9 @@ function reply(raw){
       recognition.maxAlternatives = 1;
       let heard = false;
       status.textContent = '正在打开麦克风…';
-      recognition.onstart = () => { status.textContent = '诺诺在听…说完停一下就好'; };
+      recognition.onstart = () => {
+        if (recognition === activeRecognition && input.isConnected) status.textContent = '诺诺在听…说完停一下就好';
+      };
       recognition.onresult = event => {
         if (recognition !== activeRecognition || !input.isConnected || heard || input.disabled) return;
         let words = '';
@@ -4401,7 +4434,11 @@ function reply(raw){
           'network': '网页语音服务不稳定，再点一次会改用稳定录音。'
         };
         status.textContent = messages[event.error] || '这次没听清，可以再说一次，或改用键盘。';
-        if (event.error === 'network') try { sessionStorage.setItem('hugpet.speech.network-unavailable', 'true'); } catch {}
+        activeRecognition = null;
+        if (event.error === 'network') {
+          try { sessionStorage.setItem('hugpet.speech.network-unavailable', 'true'); } catch {}
+          resetVoiceButton();
+        }
         if (event.error !== 'network') {
           const field = input.closest('.listening-input');
           if (field) field.hidden = false;
@@ -4413,8 +4450,8 @@ function reply(raw){
         activeRecognition = null;
         if (!heard && status.textContent.includes('诺诺在听')) status.textContent = '这次没听到完整的话，可以再说一次。';
       };
-      try { recognition.start(); }
-      catch { activeRecognition = null; status.textContent = '麦克风暂时不能使用，可以改用键盘。'; }
+      try { window.speechSynthesis?.cancel(); recognition.start(); }
+      catch { activeRecognition = null; showVoiceKeyboard(input, status, '麦克风暂时不能使用，可以改用键盘。'); }
     }
     function renderPause(stage) {
       const line = state.cloudReply;
@@ -4508,7 +4545,7 @@ function reply(raw){
       const response = stage === 'next' && state.hoped ? state.cloudReply : '';
       const bridge = response ? `<p class="pet-bubble">${escapeText(response)}</p>` : '';
       const line = /[？?]/.test(response) ? '' : prompt.line;
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}${line ? `<p class="pet-bubble">${line}</p>` : ''}</div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>说完停一下，诺诺会接着问</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘（可点麦克风听写）</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">稳定录音只用于把声音变成文字，不会保存原始录音；是否留下文字足迹仍由你确认。</p></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}${line ? `<p class="pet-bubble">${line}</p>` : ''}</div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>${voiceHint()}</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘（可点麦克风听写）</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">稳定录音只用于把声音变成文字，不会保存原始录音；是否留下文字足迹仍由你确认。</p></div>`;
       const input = flow.querySelector('textarea');
       const status = flow.querySelector('.listening-status');
       const advance = async value => {
@@ -4521,6 +4558,9 @@ function reply(raw){
         }
         input.disabled = true;
         handleVoicePageHide();
+        const mic = flow.querySelector('.listening-voice-button');
+        mic.querySelector('strong').textContent = '诺诺听到了';
+        mic.querySelector('small').textContent = '正在准备回应';
         flow.querySelectorAll('button:not(.listening-close)').forEach(button => { button.disabled = true; });
         await askCloud(state[prompt.key], status);
         setTimeout(() => {
@@ -4549,7 +4589,16 @@ function reply(raw){
       if (state.edited && input.value) field.hidden = false;
       updateKeyboard();
       new MutationObserver(updateKeyboard).observe(field,{attributes:true,attributeFilter:['hidden']});
-      keyboard.onclick = () => { field.hidden = !field.hidden; if (!field.hidden) input.focus(); };
+      const interruptForTyping = () => {
+        if (hasVoiceActivity()) handleVoicePageHide();
+      };
+      keyboard.onclick = () => {
+        interruptForTyping();
+        field.hidden = !field.hidden;
+        if (!field.hidden) input.focus();
+      };
+      input.addEventListener('input', interruptForTyping);
+      input.addEventListener('pointerdown', interruptForTyping);
       flow.querySelector('.listening-input button').onclick = () => { state.source = 'typed'; advance(input.value); };
       flow.querySelector('.listening-close').onclick = close;
       flow.querySelector('.listening-back').onclick = () => {
