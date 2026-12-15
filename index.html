@@ -3920,7 +3920,7 @@ function reply(raw){
     flow.setAttribute('aria-label', '和诺诺整理一下');
     const memoryKey = 'hugpet.dialogue.memory.v1';
     function loadDialogueMemory() {
-      try { const value = JSON.parse(localStorage.getItem(memoryKey) || '[]'); return Array.isArray(value) ? value.slice(-8) : []; } catch { return []; }
+      return window.hugpetBook.dialogueMemories();
     }
     function saveDialogueMemory(value) {
       try { localStorage.setItem(memoryKey, JSON.stringify(value.slice(-8))); return true; } catch { return false; }
@@ -4032,7 +4032,7 @@ function reply(raw){
       box.checked = state.deviceOnly;
       const help = state.deviceOnly
         ? '不向云端对话服务发送文字或小结。没有模型也能用简短回应。'
-        : '云端会收到对话文字和最多 3 份过往小结。本机模式保存的小结除外。';
+        : '云端会收到对话文字和最多 3 条过往记忆。仅限本机的记忆除外。';
       flow.querySelector('.reply-mode small').textContent = help +
         (typeof localAI.pageMode === 'boolean' ? ' 设置只在本页有效。' : '');
     }
@@ -4128,10 +4128,13 @@ function reply(raw){
     function renderIntro() {
       const recommended = recommendedLocalProfile(), modelLabel = recommended === 'enhanced' ? '电脑增强版（约 1.8 GB）' : '手机轻量版（数百 MB）';
       const localModel = canRunLocalAI() ? `<section class="local-model-card" data-ready="${localAI.ready}"><strong>免费本机智能模型（可选）</strong><p>已按设备推荐：${modelLabel}。首次启用需下载，建议使用 Wi‑Fi。</p><button class="local-model-enable" type="button">${localAI.ready ? '本机智能模型已准备好' : localAI.loading ? '正在准备，请保持页面打开…' : '启用推荐的本机模型'}</button><span class="local-model-status" aria-live="polite">${escapeText(localAI.status || '只想用简短本机回应时，无需下载。')}</span></section>` : '';
-      const memoryNote = state.longMemory.length ? `<p class="listening-memory-note">本机有 ${state.longMemory.length} 份你确认过的对话记忆。</p>` : '';
+      state.longMemory = loadDialogueMemory();
+      const memoryNote = state.longMemory.length ? `<button class="listening-memory-note" type="button" aria-haspopup="dialog">对话记忆 · ${state.longMemory.length} 条<span>管理 ›</span></button>` : '';
       flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet listening-intro"><header><span></span><div><small>和诺诺说说</small><strong>你说，我先听</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-intro-chat"><p class="pet-bubble">从刚刚发生的事说起。</p><p class="child-bubble">说完后，可以继续说，或一起想办法。</p></div>${memoryNote}<button class="listening-start" type="button">开始说给诺诺听</button><button type="button" class="casual-open"><strong>随便聊聊</strong><span>可以接着聊，不留足迹</span><b aria-hidden="true">›</b></button><label class="reply-mode"><input type="checkbox" aria-label="只在本机生成回复" aria-describedby="reply-mode-help"><span><strong>只在本机生成回复</strong><small id="reply-mode-help" aria-live="polite"></small></span></label>${localModel}<button class="listening-quiet-exit" type="button">今天只想安静待着</button><p class="listening-privacy">语音识别和朗读可能使用联网服务。只有你确认的小结才会留下。</p></div>`;
       flow.querySelector('.listening-close').onclick = close;
       flow.querySelector('.listening-quiet-exit').onclick = close;
+      const memories = flow.querySelector('.listening-memory-note');
+      if (memories) memories.onclick = () => window.hugpetBook.manageMemories(memories);
       showReplyMode();
       flow.querySelector('.reply-mode input').onchange = event => {
         setReplyMode(event.target.checked);
@@ -4278,6 +4281,8 @@ function reply(raw){
       if (urgent) return finish(localCompanionReply(message), '诺诺先陪你找可信任的大人。');
       if (wantsPause(message)) return finish('好，我们就停在这里。想安静一会儿也可以。', '可以随时停下来。');
       status.textContent = '诺诺正在想怎么回应你…';
+      // Another tab may have forgotten or restricted a memory since this screen opened.
+      if (state.stage !== 'chat') state.longMemory = loadDialogueMemory();
       if (state.deviceOnly) {
         let localReply = '';
         if (localAIEnabled() && localAI.ready) {
@@ -4771,7 +4776,7 @@ function reply(raw){
         }
         const lines = [['发生过',saved.happened],['还想说',saved.detail],['希望',saved.hoped],['准备',saved.nextStep]];
         const memory = {id:saved.id, time:saved.savedAt, deviceOnly:state.deviceOnly, summary:lines.filter(([,value])=>value).map(([key,value])=>key+'：'+value).join('；')};
-        state.longMemory = [...state.longMemory.filter(item => item.id !== memory.id), memory].slice(-8);
+        state.longMemory = [...loadDialogueMemory().filter(item => item.id !== memory.id), memory].slice(-8);
         const remembered = saveDialogueMemory(state.longMemory);
         const sample = { id: saved?.id, eventType: 'reflection', kind: 'reflection', action: state.mode === 'plan' ? '一起想办法' : '先听我说', text: state.happened, reaction: state.mode === 'plan' ? state.nextStep : state.detail, time: Date.now(), confidence: 1, modelVersion: 'guided-reflection-v3', responseVersion: 'v82' };
         window.dispatchEvent(new CustomEvent('hugpet-sample', { detail: sample }));
@@ -5728,8 +5733,21 @@ dialog.nb-sheet{position:fixed;box-sizing:border-box;inset:0;width:min(100%,430p
 .summary-keep small{font-size:11.5px;color:#755f76;line-height:1.4}
 .summary-keep:has(:checked){background:#e9f4ee;color:#406953}
 .summary-keep:has(:checked) small{color:#426c5b}
-.reflection-memory button.nb-all-notes{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:4px;min-height:44px;color:#634d78;background:none;font:inherit;font-weight:650;font-size:13px;border:none;border-top:1px solid #ded4e6;cursor:pointer;padding:6px 0 0}
-.reflection-memory .nb-all-notes:after{content:'›';font-size:19px}
+.reflection-memory button:is(.nb-all-notes,.nb-memory-open){display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:4px;min-height:44px;color:#634d78;background:none;font:inherit;font-weight:650;font-size:13px;border:none;border-top:1px solid #ded4e6;cursor:pointer;padding:6px 0 0}
+.reflection-memory :is(.nb-all-notes,.nb-memory-open):after{content:'›';font-size:19px}
+.reflection-memory:has(.nb-memory-open):has(.nb-all-notes) button:is(.nb-memory-open,.nb-all-notes){display:inline-flex;box-sizing:border-box;width:50%;vertical-align:middle;white-space:nowrap}
+.reflection-memory:has(.nb-memory-open):has(.nb-all-notes) button.nb-memory-open{padding-right:10px}
+.reflection-memory:has(.nb-memory-open):has(.nb-all-notes) button.nb-all-notes{padding-left:10px}
+@media(max-width:350px){.reflection-memory:has(.nb-memory-open):has(.nb-all-notes) button:is(.nb-memory-open,.nb-all-notes){font-size:12px}}
+.listening-intro button.listening-memory-note{border:0;min-height:44px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;margin:8px 0;color:#624c72;font-size:13px;font-weight:600;cursor:pointer}
+.listening-memory-note span{font-size:12px;color:#735784}
+.nb-sheet .nb-memory-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #f1e8e9}
+.nb-sheet .nb-memory-tools[hidden]{display:none}
+.nb-sheet .nb-memory-tools button{background:none;font-size:13px;min-height:44px;padding:6px 0}
+.nb-sheet .nb-memory-tools .nb-restrict{color:#60487d}
+.nb-sheet .nb-confirm .nb-private{color:white;background:#755b99;border-radius:14px}
+.nb-sheet .nb-memory-status{margin:8px 0;color:#4f675f;font-size:13px;line-height:1.5}
+.nb-sheet .nb-memory-status:empty{display:none}
 .nb-sheet .nb-note{border:1px solid #eadfe8;border-radius:18px;background:#fff;margin:10px 0;padding:0 14px}
 .nb-note summary{display:flex;align-items:center;gap:9px;cursor:pointer;padding:14px 0;list-style:none}
 .nb-note summary::-webkit-details-marker{display:none}
@@ -5779,6 +5797,7 @@ dialog.nb-sheet{position:fixed;box-sizing:border-box;inset:0;width:min(100%,430p
 window.hugpetBook = (() => {
   const STAR_KEY = 'hugpet.keepsakes.v1';
   const DEVICE_KEY = 'hugpet.device.label.v1';
+  const DIALOGUE_KEY = 'hugpet.dialogue.memory.v1';
   const limit = 30;
   const read = (key, fallback) => {
     try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -5786,6 +5805,24 @@ window.hugpetBook = (() => {
   const write = (key, value) => {
     try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
   };
+  function memoryRows(value) {
+    if (!Array.isArray(value)) return [];
+    return value.map((item,index)=>({item,index})).slice(-8)
+      .filter(({item}) => typeof item?.summary === 'string' && item.summary.trim());
+  }
+  function dialogueMemories() {
+    return memoryRows(read(DIALOGUE_KEY, [])).map(row=>row.item);
+  }
+  function changeMemory(expected, index, action) {
+    if (!Number.isInteger(index) || !expected[index] || !['private','forget'].includes(action)) return 'invalid';
+    const current = read(DIALOGUE_KEY, null);
+    const rows = memoryRows(current);
+    if (JSON.stringify(rows.map(row=>row.item)) !== JSON.stringify(expected)) return 'changed';
+    const target = rows[index].index;
+    if (action === 'forget') current.splice(target,1);
+    else current[target] = {...current[target], deviceOnly:true};
+    return write(DIALOGUE_KEY,current) ? 'ok' : 'failed';
+  }
   const pad = n => String(n).padStart(2,'0');
   const day = date => [date.getFullYear(),pad(date.getMonth()+1),pad(date.getDate())].join('-');
   const localDate = key => new Date(key + 'T12:00:00');
@@ -5908,6 +5945,7 @@ window.hugpetBook = (() => {
   }
   const names = {calendar:'陪伴日历',diary:'诺诺的小日记',stars:'专属回忆',guide:'家庭陪伴建议',device:'设备管理',history:'全部回放',erase:'清除本机足迹？'};
   names.summaries = '全部小结';
+  names.memories = '对话记忆';
   function summaryRows(item) {
     return (item.happened
       ? [['发生的事',item.happened],['还想说的',item.detail],['希望怎样',item.hoped],['想先试试',item.nextStep]]
@@ -5929,8 +5967,9 @@ window.hugpetBook = (() => {
       node(words,'strong','','同时保留上一份小结');
       const date = new Date(previous.savedAt);
       const when = date.getTime()>1e12 ? (date.getMonth()+1)+'月'+date.getDate()+'日 '+time(date)+' · ' : '';
-      const tip = node(words,'small','',when+'不勾选会替换上一份');
-      check.onchange=()=>{tip.textContent=when+(check.checked?'两份都能在足迹里回看':'不勾选会替换上一份')};
+      const replace = '不勾选会替换上一份'+(dialogueMemories().length?'，对话记忆单独管理':'');
+      const tip = node(words,'small','',when+replace);
+      check.onchange=()=>{tip.textContent=when+(check.checked?'两份都能在足迹里回看':replace)};
       notice.before(label);
     }
     refresh();
@@ -5954,6 +5993,13 @@ window.hugpetBook = (() => {
     if (intro) intro.textContent=count ? '本机保存 '+count+' 段触摸和 '+total+' 份对话小结。' : '本机已保存 '+total+' 份对话小结，还没有触摸记录。';
     const badge=screen?.querySelector('[data-kind="talk"] small');
     if(badge) badge.textContent=total+' 份小结';
+    let memoryLink=card.querySelector('.nb-memory-open');
+    const amount=dialogueMemories().length;
+    if (amount) {
+      if (!memoryLink) memoryLink=button(card,'memory-open','',()=>openBook('memories',memoryLink));
+      memoryLink.textContent='对话记忆 · '+amount+' 条';
+      memoryLink.setAttribute('aria-haspopup','dialog');
+    } else memoryLink?.remove();
     let open=card.querySelector('.nb-all-notes');
     if(total<2){open?.remove();return}
     if(!open) open=button(card,'all-notes','',()=>openBook('summaries',open));
@@ -6119,6 +6165,88 @@ window.hugpetBook = (() => {
     function noEntries(root) {
       node(root,'p','muted','还没有留下足迹。去摸摸诺诺头上的绒球吧。');
       button(root,'primary','去陪陪诺诺',()=>{ close(); document.querySelector('.bottom-nav .nav-item:first-child')?.click(); });
+    }
+    if (page === 'memories') {
+      node(body,'p','muted','诺诺最多记住 8 条。点开一条可以查看内容。替换或移除足迹小结后，诺诺仍会记得这里的内容。');
+      const status=node(body,'p','memory-status');
+      status.setAttribute('role','status');
+      const list=node(body,'div','memory-list');
+      function renderMemories(message='', focusIndex) {
+        const entries = dialogueMemories();
+        title.textContent = '对话记忆 · '+entries.length+' 条';
+        status.textContent = message;
+        list.replaceChildren();
+        if (!entries.length) node(list,'p','muted','现在没有可供诺诺参考的记忆。');
+        entries.forEach((entry,index)=>{
+          const card=node(null,'details','note');
+          list.prepend(card);
+          const head=node(card,'summary');
+          const info=node(head,'span');
+          const date=new Date(entry.time);
+          node(info,'small','',date.getTime()>1e12 ? day(date) : '本机保存');
+          node(info,'strong','',date.getTime()>1e12 ? precise(date) : '对话记忆');
+          const tag=node(head,'b','tag',entry.deviceOnly?'仅限本机':'可供云端参考');
+          if (entry.deviceOnly) tag.classList.add('nb-latest');
+          const lines=node(card,'section','lines');
+          node(lines,'small','','保存的内容');
+          node(lines,'p','',entry.summary);
+          const tools=node(card,'div','memory-tools');
+          function ask(action,trigger) {
+            const forget = action==='forget';
+            tools.hidden = true;
+            const confirm=node(card,'section','confirm');
+            const warning=node(confirm,'p','warn',forget
+              ? '忘记后，诺诺不再参考这条记忆，无法撤销。足迹里的小结会保留。'
+              : '以后只允许本机模型参考这条记忆。此操作不能撤销，已发送的内容无法收回。');
+            warning.setAttribute('role','alert');
+            const row=node(confirm,'div','actions');
+            const cancel=button(row,'remove','取消',()=>{confirm.remove();tools.hidden=false;trigger.focus()});
+            const accept=button(row,forget?'remove':'private',forget?'确认忘记':'仅限本机',()=>{
+              const result=changeMemory(entries,index,action);
+              if(result==='changed') {
+                renderMemories('记忆列表有变化，请重新确认。',0);
+                return;
+              }
+              if(result!=='ok') {
+                warning.textContent='本次修改没有保存，请检查本机存储后重试。';
+                return;
+              }
+              renderMemories(forget?'已忘记这条内容。足迹小结没有改变。':'这条记忆已改为仅限本机。',entries.length-1-index);
+            });
+            accept.disabled=true;
+            setTimeout(()=>{accept.disabled=false},450);
+            cancel.focus({preventScroll:true});
+            confirm.scrollIntoView({block:'nearest'});
+          }
+          if(!entry.deviceOnly) {
+            const restrict=button(tools,'restrict','改为仅限本机',()=>ask('private',restrict));
+          }
+          const forget=button(tools,'forget','忘记这条',()=>ask('forget',forget));
+          card.ontoggle=()=>{
+            if(!card.open){card.querySelector('.nb-confirm')?.remove();tools.hidden=false}
+          };
+        });
+        if(focusIndex!==undefined) {
+          const next=list.children[Math.min(focusIndex,entries.length-1)]?.querySelector('summary');
+          (next || header.querySelector('button')).focus({preventScroll:true});
+          status.scrollIntoView({block:'nearest'});
+        }
+      }
+      renderMemories();
+      sheet.onclose = () => {
+        sheet.remove();
+        if(!source.isConnected)return;
+        const count=dialogueMemories().length;
+        if (!count) {
+          const target=source.closest('.listening-intro')?.querySelector('.listening-start') ||
+            source.closest('.reflection-memory')?.querySelector('summary');
+          source.remove();
+          target?.focus({preventScroll:true});
+          return;
+        }
+        if (source.firstChild) source.firstChild.textContent='对话记忆 · '+count+' 条';
+        source.focus({preventScroll:true});
+      };
     }
     if (page === 'summaries') {
       title.textContent='全部小结 · '+summaries.length+' 份';
@@ -6428,7 +6556,8 @@ window.hugpetBook = (() => {
     }
   }
   window.addEventListener('storage', e=>{ if(e.key===STAR_KEY) update(); if(e.key===DEVICE_KEY) labelDevice(); });
-  return { mount, identity, clear, replayData, reviewChoices, summaryRows, prepareSave, mountSummaries, confirmClear:source=>openBook('erase',source) };
+  return { mount, identity, clear, replayData, reviewChoices, summaryRows, prepareSave, mountSummaries, dialogueMemories,
+    manageMemories:source=>openBook('memories',source), confirmClear:source=>openBook('erase',source) };
 })();
 </script>
 

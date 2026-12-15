@@ -16,6 +16,7 @@ function dialog(overrides = {}) {
     state: { stage: 'event', cloudHistory: [], longMemory: [] },
     flow: { isConnected: true }, location: { hostname: 'localhost' },
     localAIEnabled: () => false, askLocalAI: async () => '',
+    loadDialogueMemory: () => env.state.longMemory,
     fetch: async () => { throw Error('offline'); },
     setTimeout, clearTimeout, AbortController, ...overrides
   };
@@ -168,6 +169,22 @@ test('casual cloud context contains only turns from this topic, never saved summ
   chat.state.cloudHistory = [];
   await chat.send('新主题');
   assert.deepEqual(calls.at(-1).history, []);
+});
+
+test('guided turns refresh memory permissions at send time, including an already open screen', async () => {
+  const contexts = [];
+  let memories = [{summary:'旧内容'}];
+  const chat = dialog({loadDialogueMemory: () => memories, fetch: async (_, options) => {
+    contexts.push(JSON.parse(options.body).history);
+    return {ok: true,json:async () => ({reply:'合成回复'+contexts.length})};
+  }});
+  await chat.send('第一段');
+  memories=[{summary:'旧内容',deviceOnly:true}];
+  await chat.send('第二段');
+  memories=[];
+  await chat.send('第三段');
+  assert.match(JSON.stringify(contexts[0]),/旧内容/);
+  assert.doesNotMatch(JSON.stringify(contexts.slice(1)),/旧内容/);
 });
 
 test('late replies cannot enter a new conversation in the same dialog', async () => {

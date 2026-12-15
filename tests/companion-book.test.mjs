@@ -13,10 +13,39 @@ function book(data = new Map()) {
   };
   const window = { addEventListener() {} };
   runInNewContext(code.replace('return { mount, identity, clear,',
-    'return { replayList, toggle, stars, diary, timeline, suggestion, device, clear,'), {window, localStorage});
+    'return { replayList, toggle, stars, diary, timeline, suggestion, device, changeMemory, clear,'), {window, localStorage});
   return window.hugpetBook;
 }
 const t = new Date(2026,11,31,23,59,59).getTime();
+const memoryKey = 'hugpet.dialogue.memory.v1';
+
+test('restricting or forgetting a memory leaves the footprint summary unmodified',()=>{
+  const data = new Map([
+    ['hugpet.reflection.memory.v1', 'untouched'],
+    [memoryKey, JSON.stringify([{id:'a',summary:'合成文字'},null,{id:'b',summary:'合成文字'}])]
+  ]);
+  const b=book(data);
+  const before=b.dialogueMemories();
+  assert.equal(b.changeMemory(before,1,'private'),'ok');
+  assert.equal(before[1].deviceOnly,undefined);
+  assert.equal(b.dialogueMemories()[1].deviceOnly,true);
+  assert.equal(b.changeMemory(before,1,'forget'),'changed');
+  assert.equal(b.changeMemory(b.dialogueMemories(),0,'forget'),'ok');
+  assert.deepEqual(JSON.parse(data.get(memoryKey)),[null,{id:'b',summary:'合成文字',deviceOnly:true}]);
+  assert.equal(data.get('hugpet.reflection.memory.v1'),'untouched');
+});
+
+test('a stale view, failed write or unexpected action cannot erase a memory',()=>{
+  const data=new Map([[memoryKey,JSON.stringify([{id:'a',summary:'之前'}])]]);
+  const b=book(data);
+  const stale=b.dialogueMemories();
+  data.set(memoryKey,JSON.stringify([{id:'a',summary:'刚修改'}]));
+  assert.equal(b.changeMemory(stale,0,'forget'),'changed');
+  assert.equal(b.changeMemory(b.dialogueMemories(),0,'upload'),'invalid');
+  data.set=()=>{throw Error('full')};
+  assert.equal(b.changeMemory(b.dialogueMemories(),0,'forget'),'failed');
+  assert.equal(b.dialogueMemories()[0].summary,'刚修改');
+});
 const touch = {time:t, kind:'heart', zone:'桃色绒球', duration:65, action:'轻碰', reaction:'睁眼，眼内浮现爱心', path:[{x:0.2,y:0.1}], trace:[0.25]};
 test('all replays include archived favorites once, latest first, and intersect both filters', () => {
   const b=book();
