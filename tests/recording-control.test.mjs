@@ -19,7 +19,7 @@ function fixture(options = {}) {
     querySelector: selector => selector === 'strong' ? title : hint,
     setAttribute(name, value) { this[name] = value; },
   };
-  const input = { isConnected: true, closest: () => field, focus() {} };
+  const input = { isConnected: true, value: '', closest: () => field, focus() {} };
   const tracks = [], recorders = [], sent = [];
   const mediaDevices = { async getUserMedia() {
     const track = { live: true, stop() { this.live = false; } };
@@ -43,7 +43,9 @@ function fixture(options = {}) {
   const env = {
     input, status, state: {}, flow: { isConnected: true,
       querySelector: selector => selector === '.listening-status' ? status : button },
-    window: { MediaRecorder }, MediaRecorder, navigator: { userAgent: 'iPhone', mediaDevices },
+    window: { MediaRecorder, SpeechRecognition: options.Recognition }, MediaRecorder,
+    navigator: { userAgent: options.Recognition ? 'Android Chrome' : 'iPhone', mediaDevices },
+    sessionStorage: new Map(),
     document: { hidden: false }, location: { hostname: 'localhost' },
     Blob, FormData, AbortController, setTimeout, clearTimeout,
     async fetch() {
@@ -52,12 +54,102 @@ function fixture(options = {}) {
     },
     receive: line => sent.push(line),
   };
+  env.sessionStorage.getItem = env.sessionStorage.get;
+  env.sessionStorage.setItem = env.sessionStorage.set;
+  if (options.clock) Object.assign(env, options.clock);
   const api = runInNewContext(controls + `
     ({ start: () => startCloudRecording(input, status, 'happened', receive),
        tap: () => listen(input, status, 'happened', receive),
        interrupt: handleVoicePageHide })`, env);
-  return { ...api, status, button, title, field, tracks, recorders, sent, requests: () => requests };
+  return { ...api, input, status, button, title, field, tracks, recorders, sent, requests: () => requests };
 }
+
+function nativeSpeech(options = {}) {
+  const instances = [];
+  let timeout;
+  class Recognition {
+    constructor() {
+      if (options.failInit) throw Error('unavailable');
+      instances.push(this);
+    }
+    start() { this.onstart(); }
+    stop() { this.onend(); }
+    abort() { this.aborted = true; this.onerror({error: 'aborted'}); this.onend(); }
+    result(resultIndex, ...parts) {
+      this.onresult({ resultIndex, results: parts.map(([transcript, isFinal]) => ({
+        0: { transcript }, isFinal
+      })) });
+    }
+  }
+  const f = fixture({Recognition, clock: {
+    setTimeout(fn, delay) { if (delay) timeout = fn; else fn(); return 1; },
+    clearTimeout() { timeout = undefined; }
+  }});
+  f.tap();
+  return {...f, instances, expire: () => timeout?.()};
+}
+
+test('waits for the complete speech result list and sends the corrected sentence only once', () => {
+  const f = nativeSpeech(), first = f.instances[0];
+  first.result(0, ['我想画', true], ['小狗', false]);
+  assert.deepEqual(f.sent, []);
+  first.result(1, ['我想画', true], ['小猫', true]);
+  first.result(1, ['我想画', true], ['旧结果', true]);
+  f.expire();
+  assert.deepEqual(f.sent, ['我想画小猫']);
+  assert.equal(f.button['aria-pressed'], 'false');
+});
+
+test('empty or interrupted speech never overwrites or submits existing typed text', () => {
+  const f = nativeSpeech(), first = f.instances[0];
+  f.input.value = '还没写好';
+  first.result(0, ['一小段', false]);
+  assert.equal(f.input.value, '还没写好');
+  first.result(0, ['  ', true]);
+  first.onend();
+  assert.equal(f.input.value, '还没写好');
+  assert.deepEqual(f.sent, []);
+});
+
+test('unfinished speech opens an editable draft and network failure changes retry mode', () => {
+  for (const reason of ['end', 'network']) {
+    const f = nativeSpeech(), first = f.instances[0];
+    first.result(0, ['今天', true], ['去了公园', false]);
+    if (reason === 'network') first.onerror({error: reason});
+    first.onend();
+    first.result(0, ['迟到的结果', true]);
+    assert.equal(f.field.hidden, false);
+    assert.equal(f.input.value, '今天去了公园');
+    assert.deepEqual(f.sent, []);
+    if (reason === 'network') {
+      f.tap();
+      assert.equal(f.tracks.length, 1);
+      f.interrupt();
+    }
+  }
+});
+
+test('cancelling, leaving or timing out detaches old callbacks before another attempt', () => {
+  for (const action of ['tap','interrupt','expire']) {
+    const f = nativeSpeech(), first = f.instances[0];
+    first.result(0, ['不用发', false]);
+    f[action]();
+    assert.equal(first.aborted, true);
+    if (action !== 'expire') assert.equal(f.input.value, '');
+    f.tap();
+    first.result(0, ['旧结果', true]);
+    first.onerror({error:'network'});
+    f.instances[1].result(0, ['新结果', true]);
+    assert.deepEqual(f.sent, ['新结果']);
+  }
+});
+
+test('unavailable speech constructor falls back to keyboard without losing the send button', () => {
+  const f = nativeSpeech({failInit:true});
+  assert.equal(f.field.hidden, false);
+  assert.equal(f.button.disabled, false);
+  assert.deepEqual(f.sent, []);
+});
 
 test('a second tap sends once without waiting for the automatic stop', async () => {
   const f = fixture();

@@ -3945,6 +3945,14 @@ function reply(raw){
     };
     let activeVoiceCapture = null;
     let activeRecognition = null;
+    let recognitionTimer = 0;
+    function detachRecognition() {
+      clearTimeout(recognitionTimer);
+      recognitionTimer = 0;
+      const current = activeRecognition;
+      activeRecognition = null;
+      return current;
+    }
     let voicePermissionPending = false;
     let voiceRequestToken = 0;
     let voiceTranscriptionController = null;
@@ -3977,8 +3985,7 @@ function reply(raw){
     function handleVoicePageHide() {
       const interrupted = hasVoiceActivity();
       voiceRequestToken++;
-      const current = activeRecognition;
-      activeRecognition = null;
+      const current = detachRecognition();
       try { current?.abort(); } catch {}
       voicePermissionPending = false;
       voiceTranscriptionController?.abort();
@@ -4480,77 +4487,94 @@ function reply(raw){
         stopVoiceCapture(false);
         return;
       }
-      if (prefersStableRecording()) {
-        startCloudRecording(input, status, key, onHeard);
+      if (activeRecognition) {
+        handleVoicePageHide();
         return;
       }
-      try {
-        if (sessionStorage.getItem('hugpet.speech.network-unavailable') === 'true') {
-          startCloudRecording(input, status, key, onHeard);
-          return;
-        }
-      } catch {}
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!Recognition) {
+      if (!Recognition || prefersStableRecording()) {
         startCloudRecording(input, status, key, onHeard);
         return;
       }
-      if (activeRecognition) return;
-      const recognition = new Recognition();
+      let recognition;
+      try {
+        recognition = new Recognition();
+        recognition.lang = 'zh-CN';
+        recognition.interimResults = true;
+        recognition.continuous = false;
+        recognition.maxAlternatives = 1;
+      } catch {
+        showVoiceKeyboard(input, status, '暂时不能识别语音，可以打字或用键盘听写。');
+        return;
+      }
       activeRecognition = recognition;
-      recognition.lang = 'zh-CN';
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      recognition.maxAlternatives = 1;
-      let heard = false;
+      const button = flow.querySelector('.listening-voice-button');
+      const current = () => recognition === activeRecognition && input.isConnected && !input.disabled && !document.hidden;
+      let partial = '';
+      function recover(message, keyboard = 'auto') {
+        if (!current()) return;
+        detachRecognition();
+        resetVoiceButton();
+        if (partial && !input.value.trim()) {
+          input.value = partial;
+          message = '只听到一部分，还没发送。请检查文字后再发送。';
+        }
+        if (keyboard === 'focus') showVoiceKeyboard(input, status, message);
+        else {
+          status.textContent = message;
+          const field = input.closest('.listening-input');
+          if (field && (keyboard === 'show' || partial || input.value.trim())) field.hidden = false;
+        }
+      }
       status.textContent = '正在打开麦克风…';
+      button.setAttribute('aria-pressed', 'true');
+      button.querySelector('strong').textContent = '正在听你说';
+      button.querySelector('small').textContent = '说完停一下，再点可取消';
       recognition.onstart = () => {
-        if (recognition === activeRecognition && input.isConnected) status.textContent = '诺诺在听…说完停一下就好';
+        if (current()) status.textContent = '诺诺在听…说完停一下就好';
       };
       recognition.onresult = event => {
-        if (recognition !== activeRecognition || !input.isConnected || heard || input.disabled) return;
-        let words = '';
-        let isFinal = false;
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          words += event.results[i][0]?.transcript || '';
-          isFinal ||= event.results[i].isFinal;
+        if (!current()) return;
+        // resultIndex is the first changed segment. Earlier final segments still belong to this utterance.
+        const parts = Array.from(event.results);
+        const words = parts.map(part => part[0]?.transcript || '').join('').trim().slice(0, 160);
+        if (!words) return;
+        if (!parts.every(part => part.isFinal)) {
+          partial = words;
+          status.textContent = '正在听…' + words.slice(-22);
+          return;
         }
-        if (words.trim()) input.value = words.trim();
-        if (!isFinal || !input.value.trim()) return;
-        heard = true;
-        state[key] = input.value.trim();
+        detachRecognition();
+        resetVoiceButton();
+        input.value = words;
+        state[key] = words;
         state.source = 'voice';
-        status.textContent = `听到了：${state[key]}`;
+        status.textContent = `听到了：${words}`;
         try { recognition.stop(); } catch {}
-        onHeard?.(state[key]);
+        onHeard?.(words);
       };
       recognition.onerror = event => {
-        if (recognition !== activeRecognition || !input.isConnected || heard) return;
+        if (!current()) return;
         const messages = {
           'not-allowed': '麦克风没有开启，已为你打开键盘。',
           'audio-capture': '没有找到可用的麦克风，已为你打开键盘。',
           'no-speech': '这次没听到声音，可以再说一次，或使用键盘听写。',
           'network': '网页语音服务不稳定，再点一次会改用稳定录音。'
         };
-        status.textContent = messages[event.error] || '这次没听清，可以再说一次，或改用键盘。';
-        activeRecognition = null;
         if (event.error === 'network') {
           try { sessionStorage.setItem('hugpet.speech.network-unavailable', 'true'); } catch {}
-          resetVoiceButton();
         }
-        if (event.error !== 'network') {
-          const field = input.closest('.listening-input');
-          if (field) field.hidden = false;
-          if (event.error !== 'no-speech') setTimeout(() => input.focus(), 0);
-        }
+        recover(messages[event.error] || '这次没听清，可以再说一次，或改用键盘。',
+          event.error === 'network' ? 'auto' : event.error === 'no-speech' ? 'show' : 'focus');
       };
-      recognition.onend = () => {
-        if (recognition !== activeRecognition) return;
-        activeRecognition = null;
-        if (!heard && status.textContent.includes('诺诺在听')) status.textContent = '这次没听到完整的话，可以再说一次。';
-      };
+      recognition.onend = () => recover('这次没听到完整的话，可以再说一次。');
+      recognitionTimer = setTimeout(() => {
+        if (!current()) return;
+        recover('语音等待超时，可以再说一次或打字。');
+        try { recognition.abort(); } catch {}
+      }, 18_000);
       try { window.speechSynthesis?.cancel(); recognition.start(); }
-      catch { activeRecognition = null; showVoiceKeyboard(input, status, '麦克风暂时不能使用，可以改用键盘。'); }
+      catch { recover('麦克风暂时不能使用，可以改用键盘。', 'focus'); }
     }
     // Only the in-memory conversation window is shared with the reply engine.
     // This route never enters the summary or playback storage flows.
