@@ -90,6 +90,73 @@ test('a safety disclosure interrupts rehearsal and is not attached to a later re
   assert.doesNotMatch(await chat.send('有人打我电话'), /紧急服务/);
 });
 
+test('nicknames are not automatically hurtful and a child can decide whether to practise a boundary', async () => {
+  for (const deviceOnly of [true,false]) {
+    let calls = 0;
+    const chat = dialog({fetch:async()=>{calls++;throw Error('offline');}});
+    Object.assign(chat.state,{stage:'chat',deviceOnly});
+    assert.match(await chat.send('同桌给我起了个外号'),/喜欢/);
+    assert.doesNotMatch(await chat.send('其实我挺喜欢的'),/不舒服|老师|欺负|不喜欢/);
+    assert.equal(chat.state.practice,null);
+    assert.match(await chat.send('他们给我取了个绰号，我不喜欢'),/不喜欢/);
+    assert.doesNotMatch(await chat.send('他说只是开玩笑'),/原谅|应该|？/);
+    assert.match(await chat.send('先听我讲'),/听/);
+    assert.doesNotMatch(await chat.send('我很难过'),/说：“|试试|？/);
+    assert.match(await chat.send('那怎么说'),/叫我的名字/);
+    assert.match(await chat.send('请不要这样叫我'),/自己|由你/);
+    assert.match(await chat.send('那我就打他们'),/别动手/);
+    await chat.send('同学给我起了外号，我不喜欢');
+    assert.match(await chat.send('不想'), /先不练/);
+    assert.match(await chat.send('我说停他们不听'),/老师|大人/);
+    assert.match(await chat.send('老师说他们只是开玩笑'), /另一位/);
+    await chat.send('他们给我起外号');
+    assert.match(await chat.send('同桌拿走了我的彩笔'), /彩笔/);
+    assert.equal(calls,0);
+  }
+});
+
+test('repeated teasing and unsuccessful help-seeking stay local across turns and leave no request history', async () => {
+  const calls = [];
+  const chat = dialog({fetch:async(_,options)=>{
+    calls.push(JSON.parse(options.body));
+    return {ok:true,json:async()=>({reply:'模拟回答。'})};
+  }});
+  chat.state.stage='chat';
+  await chat.send('他们给我起外号叫小雨伞');
+  await chat.send('我不喜欢');
+  assert.match(await chat.send('我说了不要，他们还是这样叫我'),/大人|老师/);
+  assert.match(await chat.send('我告诉老师了，可老师不管'),/另一位/);
+  assert.match(await chat.send('可是我不敢说'),/写|陪/);
+  assert.equal(calls.length,0);
+  await chat.send('你喜欢什么颜色');
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].history,[]);
+  for (const text of ['他们老是笑我','他们天天拿我开玩笑','全班都在嘲笑我','高年级给我取了个难听的外号','他们每天都叫我外号','他们取笑我好几次了','我喜欢画画，他们每天嘲笑我','我喜欢画画，他们天天喊我外号']) {
+    assert.match(await chat.send(text), /老师|大人/,text);
+  }
+  assert.equal(calls.length,1);
+  assert.match(await chat.send('有人打我'),/马上/);
+  assert.match(await chat.send('我不想讲了'),/停在这里/);
+  assert.doesNotMatch(await chat.send('他们每天都这样'),/老师|大人/);
+});
+
+test('guided teasing support distinguishes listening, planning, ongoing harm and a welcome nickname', async () => {
+  const chat=dialog();
+  Object.assign(chat.state,{stage:'event',deviceOnly:true,happened:'同学给我起外号'});
+  assert.doesNotMatch(await chat.send(chat.state.happened),/？|欺负|难过/);
+  chat.state.stage='detail';
+  assert.doesNotMatch(await chat.send('我不喜欢他们这样叫我'),/试试|练|？/);
+  assert.match(await chat.send('他们每天都这样'),/大人/);
+  chat.state.stage='hope';
+  assert.match(await chat.send('我希望他们叫我的名字'),/叫我的名字/);
+  chat.state.happened='我们今天踢足球';
+  assert.doesNotMatch(await chat.send('他们每天都这样'),/老师|大人/);
+  chat.state.stage='event';
+  for(const text of ['他们每天都叫我外号，我挺喜欢的','同桌没有给我起外号','我给他起了外号','我不喜欢给同学取外号']) {
+    assert.doesNotMatch(await chat.send(text), /找信任|请叫我的名字|你不喜欢别人/,text);
+  }
+});
+
 test('joining a game is optional, a refusal does not lead to pressure to ask again', async () => {
   for (const deviceOnly of [true, false]) {
     let calls = 0;

@@ -4374,6 +4374,58 @@ function reply(raw){
       if (/是我不好吗|是我的错吗|不喜欢我吗|我做错了吗/.test(s)) return turn('单凭这一次，还不知道对方怎么想。你不用急着怪自己。','listen');
       return null;
     }
+    function teasingTopic(s) {
+      if (/没(?:有)?(?:再)?(?:给我|拿我|嘲笑我|取笑我|笑话我)|不再(?:给我|拿我|嘲笑我|取笑我)|不是在笑我/.test(s)) return '';
+      if (/给我(?:起|取|叫)(?:了)?(?:一?个)?(?:很?难听的?)?(?:外号|绰号)|(?:叫|喊)我(?:的)?(?:外号|绰号)|用(?:外号|绰号)叫我/.test(s)) return 'nickname';
+      return /嘲笑我|取笑我|笑话我|拿我.{0,6}开玩笑|(?:大家|同学|他们|她们|全班|每天|天天|老是|总是|经常)都?在?笑我/.test(s) ? 'tease' : '';
+    }
+    function teasingContext() {
+      if (state.stage === 'chat') return state.practice?.kind === 'teasing' ? state.practice : null;
+      if (!['detail','hope','next'].includes(state.stage)) return null;
+      const topic = teasingTopic(state.happened || '');
+      return topic ? {topic} : null;
+    }
+    function welcomesName(s) {
+      return /我(?:自己|其实|还|挺|很|蛮|也|真|特别|非常|超)*喜欢(?:这个(?:称呼|外号|绰号|名字)?|他们这样叫我|的)?(?:呀|啊|啦)?[！!?？]*$|我让他们这样叫|我觉得很好听/.test(s) &&
+        !/不喜欢|讨厌|难听|不愿意|不想|不舒服|难过|以前|原来/.test(s);
+    }
+    function teasingTurn(s) {
+      const prior = teasingContext();
+      const fresh = teasingTopic(s);
+      const topic = fresh || prior?.topic;
+      if (!topic) return null;
+      if (prior && !fresh && (playConcern(s) || repairTopic(s) || disputeItem(s))) return null;
+      const name = topic === 'nickname';
+      const turn = (line,step) => ({line,next:step ? {kind:'teasing',topic,step} : null});
+      if (/(?:我要|我想|我就|不然我|我去|我也)(?:去|要|想|先)?(?:打[他她你]|揍[他她你]|推[他她你]|动手|报复)/.test(s)) {
+        return turn('先别动手。离对方远一点，找老师或信任的大人陪着你。');
+      }
+      if (name && welcomesName(s)) return turn('嗯，你喜欢这个称呼。我听到了。');
+      if (prior && /不再这样|没再叫|已经停了|后来不叫了|我听错了|不是在笑我/.test(s)) return turn('嗯，谢谢你把这一段也告诉我。');
+      const dislikes = /不喜欢|讨厌|难听|不愿意|不想被|别这么叫|不想他们这样叫|叫我的名字|叫我名字/.test(s);
+      const echo = dislikes ? (name ? '嗯，你不喜欢别人这样叫你。' : '你不喜欢他们这样开玩笑。') :
+        name ? '嗯，你说的是别人给你起的外号。' : '你说有人拿你开玩笑。我在听。';
+      if (state.stage === 'event' || state.stage === 'detail') return turn(echo);
+      if (state.stage === 'next') return turn('好，按你自己的步子来。');
+      if (prior && /^(?:不|不想|不想了|不要|算了|先不用|不用了|不了|不愿意|不想去说)$/.test(s)) return turn('好，先不练了。你可以慢慢想。','listen');
+      if (/只想说|听我说|先听|听我讲|别教|不想练|不练了|先不练|不想听建议/.test(s)) return turn('好，我先听你讲。','listen');
+      if (prior?.step === 'try' && /^(?:请|不要|别|我不喜欢|叫我)/.test(s)) return turn('你的意思说清楚了。要不要当面说，由你自己决定。','said');
+      if (/只是开玩笑|闹着玩|开个玩笑/.test(s)) return turn('就算对方说是玩笑，你也可以不喜欢。','listen');
+      if (/我不敢|我害怕|怕他们|怕他笑/.test(s)) return turn('不用自己去说。可以请你信任的老师或家人陪你。','listen');
+      const help = /怎么说|怎么办|帮我想|教我说|练一句|我想练/.test(s) ||
+        (prior?.step === 'offer' && /^(?:好呀?|嗯嗯?|想|可以|试试)$/.test(s));
+      if (state.stage === 'hope' && /老师|大人|家人/.test(s)) return turn('可以对信任的大人说：“有件事让我不舒服，能陪我一起想想吗？”');
+      if (help || (state.stage === 'hope' && dislikes)) {
+        const phrase = name ? '请叫我的名字，别这样叫我。' : '我不喜欢这样，请停下来。';
+        return turn('觉得安全、也想说时，可以试试：“' + phrase + '”','try');
+      }
+      if (state.stage === 'hope') return turn('嗯，我听到了你的想法。');
+      if (/难过|伤心|委屈|生气|尴尬|不舒服/.test(s)) return turn('嗯，这一段不好受。你可以慢慢讲。','listen');
+      if (prior?.step === 'listen' && dislikes) return turn(echo,'listen');
+      if (dislikes) return turn(echo + '想练一句让对方停下来的话吗？','offer');
+      if (fresh) return turn(name ? '这个外号，你自己喜欢吗？' : echo,'clarify');
+      return null;
+    }
     function peerSupportLine(message) {
       const s = String(message || '').replace(/[，,。\s]/g, '');
       const urgent = /不想活|想死|自杀|伤害自己|割腕|有人打我(?!电话|的电话)|被打了|威胁我|性侵|摸我私处|带我走/.test(s);
@@ -4383,10 +4435,24 @@ function reply(raw){
       }
       const repeated = /每天|天天|每次|总是|老是|一直都|好几次|很多次|好几天|经常/;
       const isolation = /(?:叫|让|逼|要求)(?:大家|别人|所有人|其他同学|全班)(?:都)?(?:不要|别|不许|不能|不)(?:跟我玩|和我玩|理我|带我玩)/;
-      const pattern = (playContext() || belongingsContext()) && /^(?:他们|她们|他|她|同学|已经|这|可他们|可是他们|不是一次|不止一次)*(?:每天|天天|每次|总是|老是|一直|好几次|很多次|好几天|经常)(?:都)?(?:这样|是这样|这么做|这么说)?(?:了|的)?[！!?？]*$/.test(s);
-      if (pattern || isolation.test(s) ||
+      const teasing = teasingTopic(s);
+      const earlier = teasingContext();
+      if ((state.stage === 'chat' && state.supportOpen) || earlier || teasing) {
+        if (/(?:老师|大人|爸爸|妈妈|家长|他们|他|她|没人)(?:都|也|却|还是)?(?:不管|没管|不信|不相信|不帮|没帮|没理|不理|说我告状|说我想太多)|老师说.{0,6}(?:开玩笑|闹着玩)|告诉.{1,5}没用|没人帮我/.test(s) ||
+            (state.supportOpen && /说了也没用/.test(s))) {
+          return '谢谢你告诉我。请再找另一位信任的大人，说：“我已经求助过了，还需要帮忙。”';
+        }
+        if (/不敢说|不敢告诉|怕告状|怕被笑|害怕说|说不出口|怎么跟老师说/.test(s)) {
+          return '可以写下来交给信任的大人，也可以请人陪你一起去。只说“我需要帮忙”就可以。';
+        }
+      }
+      const pattern = (playContext() || belongingsContext() || earlier) && /^(?:他们|她们|他|她|同学|已经|这|可他们|可是他们|不是一次|不止一次)*(?:每天|天天|每次|总是|老是|一直|好几次|很多次|好几天|经常)(?:都)?(?:这样|是这样|这么做|这么说|这样叫我|这么叫我)?(?:了|的)?[！!?？]*$/.test(s);
+      const ongoing = (teasing || earlier) && !(teasing === 'nickname' && welcomesName(s)) &&
+        ((teasing && (repeated.test(s) || /一群人|高年级|全班|好几个同学/.test(s))) ||
+          /(?:还是|还在|又在|继续|一直)(?:这样叫|这么叫|叫我外号|喊我外号|笑我|取笑我)|说了.{0,6}(?:也不停|也没用)|(?:我说停|我让.{1,3}停|我说了).{0,8}不听|他们不肯停/.test(s));
+      if (pattern || ongoing || isolation.test(s) ||
         (playConcern(s) && (repeated.test(s) || /高年级|一群人|好几个同学/.test(s))) ||
-        /(?:每天|天天|老是|总是|经常|好几次|一群人|高年级|好几个同学).{0,10}(?:欺负我|抢我|拿走我的|藏我的|给我起外号|嘲笑我|笑话我|孤立我|不让我参加|不带我玩)|(?:欺负我|抢我的.{1,5}|嘲笑我).{0,5}(?:好几次|很多次)|(?:他们|同学|有人)(?:在)?欺负我/.test(s)) {
+        /(?:每天|天天|老是|总是|经常|好几次|一群人|高年级|好几个同学).{0,10}(?:欺负我|抢我|拿走我的|藏我的|孤立我|不让我参加|不带我玩)|(?:欺负我|抢我的.{1,5}).{0,5}(?:好几次|很多次)|(?:他们|同学|有人)(?:在)?欺负我/.test(s)) {
         return '谢谢你告诉我。你不用一个人解决。可以找信任的老师或家人说：“这件事让我很困扰，请你帮帮我。”如果没人帮忙，就再找一位大人。';
       }
       return '';
@@ -4577,9 +4643,11 @@ function reply(raw){
         return reply;
       }
       const support = peerSupportLine(message);
+      state.supportOpen = state.stage === 'chat' && Boolean(support);
       if (support) {
         // Do not relay a safety disclosure as history on the following turn.
         state.practice = null;
+        if (state.stage === 'chat') state.cloudHistory = [];
         state.cloudReply = support;
         status.textContent = '先找可信任的大人陪你。';
         return state.cloudReply;
@@ -4598,7 +4666,7 @@ function reply(raw){
         return finish(localCompanionReply(message), '诺诺听到了。');
       }
       const chat = state.stage === 'chat';
-      const turn = repairTurn(message) || playTurn(message) ||
+      const turn = teasingTurn(message.replace(/[，,。！？!?\s]/g, '')) || repairTurn(message) || playTurn(message) ||
         belongingsTurn(message);
       state.practice = chat && turn ? turn.next : null;
       if (turn) return finish(turn.line, '诺诺已在本机回应你。');
@@ -4897,6 +4965,7 @@ function reply(raw){
     // This route never enters the summary or playback storage flows.
     function renderCasualChat() {
       state.stage = 'chat';
+      state.supportOpen = false;
       state.practice = null;
       state.cloudReply = '';
       state.cloudHistory = [];
@@ -4997,6 +5066,7 @@ function reply(raw){
       }
       function restart() {
         interruptTurn();
+        state.supportOpen = false;
         state.practice = null;
         handleVoicePageHide();
         resetVoiceButton();
