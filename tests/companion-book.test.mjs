@@ -12,12 +12,48 @@ function book(data = new Map()) {
     removeItem: k => data.delete(k)
   };
   const window = { addEventListener() {} };
-  runInNewContext(code.replace('return { mount, identity, clear };',
-    'return { clear, toggle, stars, diary, timeline, suggestion, device };'), {window, localStorage});
+  runInNewContext(code.replace('return { mount, identity, clear,',
+    'return { replayList, toggle, stars, diary, timeline, suggestion, device, clear,'), {window, localStorage});
   return window.hugpetBook;
 }
 const t = new Date(2026,11,31,23,59,59).getTime();
 const touch = {time:t, kind:'heart', zone:'桃色绒球', duration:65, action:'轻碰', reaction:'睁眼，眼内浮现爱心', path:[{x:0.2,y:0.1}], trace:[0.25]};
+test('all replays include archived favorites once, latest first, and intersect both filters', () => {
+  const b=book();
+  const hug={...touch,time:t+1,zone:'胸腹',action:'双手拥抱'};
+  const tap={...touch,time:t+2,zone:'胸腹'};
+  const recent=[hug,tap], pinned=[{...tap},touch];
+  const filter=(a,z)=>b.replayList(recent,pinned,a,z);
+  assert.deepEqual(Array.from(filter(),x=>x.time),[t+2,t+1,t]);
+  assert.equal(filter('轻碰').length,2);
+  assert.equal(filter('','胸腹').length,2);
+  assert.equal(filter('轻碰','胸腹')[0],tap);
+  assert.equal(filter('双手拥抱','桃色绒球').length,0);
+  assert.equal(recent[0],hug);
+});
+test('undated older touches stay available after dated ones without inventing a timestamp',()=>{
+  const b=book();
+  const old={...touch,time:undefined};
+  const list=b.replayList([old,touch],[old]);
+  assert.equal(list.length,2);
+  assert.equal(list[1],old);
+});
+test('replays recover old normalized paths and keep timed canvas paths through favorites',()=>{
+  const b=book();
+  const front=b.replayData({...touch,path:[{x:.5,y:.2,t:26}]},400,500);
+  assert.equal(front.angle,0);
+  assert.equal(front.x,200);
+  assert.equal(front.path[0].y,100);
+  assert.equal(front.path[0].time,26);
+  const side={...touch,angle:149,x:120,y:35,path:[{x:100,y:42,time:15}]};
+  b.toggle(side);
+  const result=b.replayData(b.stars()[0],400,500);
+  assert.equal(result.angle,149);
+  assert.equal(result.x,120);
+  assert.equal(result.path[0].x,100);
+  assert.equal(result.path[0].time,15);
+  assert.equal(b.replayData({...touch,angle:-116},400,500).angle,244);
+});
 test('calendar handles local midnight, deduplicates favorites, excludes unfinished summaries', () => {
   const b = book();
   const days = b.timeline([touch,{...touch,time:t+1100}], [touch], {finished:false,savedAt:t});

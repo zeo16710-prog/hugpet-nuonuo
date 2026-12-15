@@ -290,6 +290,7 @@ function safeSideGaze(ctx,boxes,dir,amount,kind,vector){
  }
  return {load,stop}
 };function Ry({views:e,eyes:t,onResponse:n,onSample:r,home:i,response:a,replay:o}){let[s,c]=(0,b.useState)(!1),l=(0,b.useRef)(null),u=(0,b.useRef)(n),d=(0,b.useRef)(r),f=(0,b.useRef)(a);return u.current=n,d.current=r,f.current=a,(0,b.useEffect)(()=>{let t=l.current,n=t.getContext(`2d`),r=!1,i=0,a=null,s=null,p=``,m=22,h=22,g=0,_=0,v=0,y=0,b=0,x=0,S=!0,C=``,w=0,T=performance.now()+3400,E=Py(Ey,Dy),D=E.getContext(`2d`),O=Py(76,76),k=O.getContext(`2d`),A=k.createRadialGradient(38,38,2,38,38,37);A.addColorStop(0,`white`),A.addColorStop(.48,`rgba(255,255,255,.82)`),A.addColorStop(1,`transparent`);const displayScale=1080/$;
+ if(o) o=window.hugpetBook.replayData(o,$,Ty);
  t.width=Math.round($*displayScale);
  t.height=1296;
  n.setTransform(t.width/$,0,0,t.height/Ty,0,0);
@@ -693,7 +694,7 @@ window.callNonoFromHome = function(button, sound, caption) {
     }
     if (point && typeof point === 'object') {
       const cleaned = {}
-      for (const key of ['x', 'y', 't', 'p', 'pressure']) {
+      for (const key of ['x', 'y', 't', 'time', 'p', 'pressure']) {
         const value = point[key]
         if (Number.isFinite(value)) cleaned[key] = Math.round(value * 100) / 100
       }
@@ -710,6 +711,7 @@ window.callNonoFromHome = function(button, sound, caption) {
       if (typeof value === 'string') copy[key] = value.slice(0, 80)
       else if (Number.isFinite(value)) copy[key] = value
     }
+    for (const key of ['angle','x','y']) if (Number.isFinite(sample[key])) copy[key] = sample[key]
     copy.path = thin(sample.path).map(cleanPoint)
     copy.trace = thin(sample.trace).map(value => Number.isFinite(value) ? Math.round(value * 100) / 100 : value)
     if (Array.isArray(sample.zones)) copy.zones = sample.zones.slice(0, 4).map(value => String(value).slice(0, 32))
@@ -2427,7 +2429,6 @@ body:has(.eye-tray) .bottom-nav{display:none!important}
 .home-bond-note{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:7px;margin:4px 0 0;padding-top:10px;border-top:1px solid #eee7e2;color:#796c68;font-size:11.5px;line-height:1.3}
 .home-bond-note i{width:7px;height:7px;border-radius:50%;background:#df9a8e;box-shadow:0 0 0 4px #f8e9e4}
 .offline-memory-clear{display:inline-flex;align-items:center;justify-content:center;margin-top:12px;padding:8px 13px;border:1px solid rgba(117,76,109,.16);border-radius:999px;background:rgba(255,255,255,.58);color:#74536d;font:600 12px/1.2 inherit;box-shadow:0 4px 12px rgba(93,62,83,.05)}
-.offline-memory-clear[data-confirm="true"]{border-color:rgba(173,97,112,.28);background:#fff2f2;color:#9d5663}
 .memory-start{display:grid;grid-template-columns:1fr;align-items:center;width:100%;margin-top:18px;padding:15px 17px;border:1px solid rgba(121,85,112,.14);border-radius:18px;background:#75536f;color:#fff;text-align:left;box-shadow:0 10px 20px rgba(90,60,84,.13)}
 .memory-start>span{display:grid;gap:4px}.memory-start strong{font-size:14px}.memory-start small{color:rgba(255,255,255,.76);font-size:11px;line-height:1.4}
 .neutral-screen:has([data-testid="memories-screen"]) .touch-observation:has(.memory-start){min-height:0!important;padding:22px 20px 24px!important}
@@ -4311,23 +4312,8 @@ function reply(raw){
     clear.type = 'button';
     clear.className = 'offline-memory-clear';
     clear.textContent = '清除本机足迹';
-    let reset;
-    clear.onclick = () => {
-      if (clear.dataset.confirm !== 'true') {
-        clear.dataset.confirm = 'true';
-        clear.textContent = '再点一次确认清除';
-        clear.focus();
-        clearTimeout(reset);
-        reset = setTimeout(() => {
-          clear.dataset.confirm = 'false';
-          clear.textContent = '清除本机足迹';
-        }, 3200);
-        return;
-      }
-      window.hugpetClearOfflineMemory?.();
-      try { localStorage.removeItem('hugpet.dialogue.memory.v1'); } catch {}
-      location.reload();
-    };
+    clear.setAttribute('aria-haspopup','dialog');
+    clear.onclick = () => window.hugpetBook.confirmClear(clear);
     card.append(clear);
   }
   function mountMemoryStart() {
@@ -4353,12 +4339,12 @@ function reply(raw){
     const intro = observation.querySelector(':scope > h2 + p');
     const empty = !observation.querySelector('.replay-stage');
     const headingCopy = empty ? '这里会留下什么' : '触摸明细';
-    if (heading && heading.textContent !== headingCopy) heading.textContent = headingCopy;
-    const introCopy = empty
+    if (heading && heading.firstChild?.nodeValue !== headingCopy) heading.textContent = headingCopy;
+    const introCopy = observation.dataset.archivedLabel || (empty
       ? '先完成一次互动，之后可以回来查看或继续。'
       : window.hugpetLoadSamples().length > 2
         ? '左右滑动，选一次触摸看诺诺当时的回应。'
-        : '每条记录包含触摸部位、动作类型和诺诺的反馈。';
+        : '每条记录包含触摸部位、动作类型和诺诺的反馈。');
     if (intro && intro.textContent !== introCopy) intro.textContent = introCopy;
     const rail = Array.from(observation.children).find(element => element.tagName === 'DIV' && element.querySelector(':scope > button'));
     if (!rail || rail.classList.contains('memory-history-rail')) return;
@@ -5188,6 +5174,17 @@ dialog.nb-sheet{position:fixed;box-sizing:border-box;inset:0;width:min(100%,430p
 .nb-sheet .nb-link{background:var(--pale);color:#634d81}
 .nb-sheet .nb-entry{background:white;border:1px solid #f1e6e8;overflow-wrap:anywhere}
 .nb-sheet .nb-entry svg{order:2;margin-left:auto;color:#a37889;width:17px}
+.touch-observation:has(.nb-browse)>h2{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.touch-observation h2 .nb-browse,.reflection-memory .nb-browse{border:0;background:transparent;font-family:inherit;font-size:13px;font-weight:650;min-height:44px;color:#72558c;padding:0 3px;cursor:pointer}
+.nb-sheet .nb-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.nb-sheet .nb-filters .nb-field{margin:0;min-width:0}
+.nb-filters select{min-width:0;text-overflow:ellipsis}
+.nb-sheet .nb-results{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px}
+.nb-sheet .nb-reset{background:none;min-height:44px;padding:0 2px;font-size:13px;color:#72558c;font-weight:650}
+.nb-sheet .nb-stamp{font-size:12px;color:#826d7e;font-weight:500;font-variant-numeric:tabular-nums}
+.nb-sheet .nb-pair{display:grid;gap:2px}
+.nb-sheet .nb-actions .nb-erase{background:#a24256}
+.nb-sheet .nb-actions .nb-cancel{background:#efeaf7;color:#68537d}
 .nb-sheet .nb-primary{justify-content:center;background:#755b99;color:white;flex:1}
 .nb-sheet .nb-field{display:grid;gap:5px;margin:12px 0;font-weight:650;font-size:13px}
 .nb-field input,.nb-field select{font-size:16px;border-radius:14px;border:1px solid #ddcfdd;padding:10px 12px;background:white;min-height:46px;width:100%;color:var(--ink)}
@@ -5225,7 +5222,7 @@ window.hugpetBook = (() => {
       if (list.length >= limit) return '已收藏 30 段，请先取消一段收藏。';
       // Keep only fields used by the existing replay. Never copy chat or audio.
       const copy = {};
-      for (const k of ['id','time','startedAt','endedAt','duration','zone','action','reaction','force','pressure','kind','path','trace','direction','speed','area','zones']) copy[k] = item[k];
+      for (const k of ['id','time','startedAt','endedAt','duration','zone','action','reaction','force','pressure','kind','path','trace','direction','speed','area','zones','angle','x','y']) copy[k] = item[k];
       copy.kind ||= 'tap';
       copy.trace ||= [];
       copy.path ||= [];
@@ -5319,14 +5316,34 @@ window.hugpetBook = (() => {
     el.onclick = action;
     return el;
   }
-  const names = {calendar:'陪伴日历',diary:'诺诺的小日记',stars:'专属回忆',guide:'家庭陪伴建议',device:'设备管理'};
-  function openBook(page, source) {
+  const names = {calendar:'陪伴日历',diary:'诺诺的小日记',stars:'专属回忆',guide:'家庭陪伴建议',device:'设备管理',history:'全部回放',erase:'清除本机足迹？'};
+  function replayData(item,width,height) {
+    const angle = Number.isFinite(item.angle) ? (item.angle%360+360)%360 : 0;
+    const points = (item.path || []).filter(Boolean);
+    const path = points.map((point,i)=>{
+      const x = point.x ?? point[0], y = point.y ?? point[1];
+      const unit = x>=0 && x<=1 && y>=0 && y<=1;
+      const at = point.time ?? point.t ?? point[2];
+      const time = Number.isFinite(at) ? at : i*(item.duration || 0)/Math.max(1,points.length-1);
+      return {...point,x:unit?x*width:x,y:unit?y*height:y,time};
+    }).filter(p=>Number.isFinite(p.x) && Number.isFinite(p.y));
+    return {...item,angle,path,kind:item.kind || 'tap',x:Number.isFinite(item.x)?item.x:path[0]?.x ?? width/2};
+  }
+  function replayList(touches, pinned, action, zone) {
+    const unique = new Map([...pinned,...touches].map(item=>[identity(item),item]));
+    return [...unique.values()].reverse().filter(item=>
+      (!action || (item.action || '轻碰') === action) && (!zone || (item.zone || '身体') === zone)
+    ).sort((a,b)=>(stamp(b).getTime() || 0)-(stamp(a).getTime() || 0));
+  }
+  function openBook(page, source, resume = {}) {
     const touches = window.hugpetLoadSamples();
     const saved = window.hugpetLoadReflection();
     const days = timeline(touches,stars(),saved);
     const keys = [...days.keys()].sort().reverse();
     const today = day(new Date());
-    let selected = keys[0] || today;
+    let selected = resume.selected || keys[0] || today;
+    let mode = page;
+    let action = resume.action || '', zone = resume.zone || '';
     const sheet = node(document.body,'dialog','sheet');
     sheet.setAttribute('aria-labelledby','nb-title');
     const header = node(sheet,'header','header');
@@ -5337,10 +5354,25 @@ window.hugpetBook = (() => {
     const body = node(sheet,'div','body');
     sheet.onclose = () => { sheet.remove(); if (source.isConnected) source.focus({preventScroll:true}); };
     sheet.onclick = e => { if(e.target === sheet && e.clientY < sheet.getBoundingClientRect().top) close(); };
+    function returnLink(target) {
+      const state = {selected,action,zone,top:body.scrollTop};
+      const dest = mode;
+      const back = target?.querySelector('.nb-browse');
+      if (!back) return;
+      back.textContent = '‹ 返回'+({history:'列表',diary:'日记',calendar:'日历',stars:'收藏'}[dest]);
+      back.onclick = () => {
+        if (target.matches('.touch-observation')) {
+          back.textContent = '全部回放 ›';
+          back.onclick = () => openBook('history',back);
+        }
+        openBook(dest,back,state);
+      };
+    }
     function replay(item) {
+      returnLink(document.querySelector('.touch-observation'));
       close();
       const rail = document.querySelector('.memory-history-rail');
-      const index = touches.findIndex(t => identity(t) === identity(item));
+      const index = touches.slice(-24).findIndex(t => identity(t) === identity(item));
       const card = index >= 0 ? rail?.children[index] : null;
       if (card) {
         card.click();
@@ -5350,8 +5382,10 @@ window.hugpetBook = (() => {
     }
     function entryList(root,record) {
       if (record.summary) button(root,'entry',time(new Date(record.summary.savedAt))+'　查看对话小结',()=>{
-        close();
         const card = document.querySelector('.reflection-memory');
+        if (card && !card.querySelector('.nb-browse')) button(card,'browse','',null);
+        returnLink(card);
+        close();
         const detail = card?.querySelector('details');
         if (detail) detail.open = true;
         card?.scrollIntoView({block:'start'});
@@ -5363,10 +5397,75 @@ window.hugpetBook = (() => {
       node(root,'p','muted','还没有留下足迹。去摸摸诺诺头上的绒球吧。');
       button(root,'primary','去陪陪诺诺',()=>{ close(); document.querySelector('.bottom-nav .nav-item:first-child')?.click(); });
     }
+    if (page === 'erase') {
+      const card = node(body,'article','paper');
+      node(card,'h3','sub','清除后无法恢复');
+      node(card,'p','muted','本机有 '+touches.length+' 段近期触摸、'+stars().length+' 段收藏和 '+(saved?.finished?1:0)+' 份对话小结。');
+      node(card,'p','muted','这些记录、今天的互动计数、本机语音片段和对话记忆都会清除。相伴天数、设备昵称和装扮会保留。');
+      const row = node(body,'div','actions');
+      const cancel = button(row,'primary','取消',close);
+      cancel.classList.add('nb-cancel');
+      cancel.autofocus = true;
+      const erase = button(row,'primary','确认清除',()=>{
+        window.hugpetClearOfflineMemory();
+        try { localStorage.removeItem('hugpet.dialogue.memory.v1'); } catch {}
+        location.reload();
+      });
+      erase.classList.add('nb-erase');
+      // A second tap on the original control must not confirm the dialog.
+      erase.disabled = true;
+      setTimeout(()=>{ erase.disabled=false; },500);
+    }
+    if (page === 'history') {
+      const pinned = stars();
+      const favoriteKeys = new Set(pinned.map(identity));
+      const all = replayList(touches,pinned);
+      const filters = node(body,'div','filters');
+      function filter(title,values,value) {
+        const label = node(filters,'label','field',title);
+        const select = node(label,'select');
+        node(select,'option','','全部'+title).value = '';
+        for (const text of new Set(values)) node(select,'option','',text);
+        if (values.includes(value)) select.value = value;
+        select.onchange = render;
+        return select;
+      }
+      const actions = filter('动作',all.map(x=>x.action || '轻碰'),action);
+      const zones = filter('部位',all.map(x=>x.zone || '身体'),zone);
+      const line = node(body,'div','results');
+      const count = node(line,'span','muted');
+      count.setAttribute('role','status');
+      const reset = button(line,'reset','清空筛选',()=>{
+        actions.value = zones.value = '';
+        render();
+        actions.focus({preventScroll:true});
+      });
+      const list = node(body,'div','list');
+      function render() {
+        action = actions.value;
+        zone = zones.value;
+        const items = replayList(touches,pinned,action,zone);
+        list.replaceChildren();
+        count.textContent = '共 '+items.length+' 段 · 最近的在前';
+        reset.hidden = !action && !zone;
+        if (!items.length) node(list,'p','muted','没有符合条件的回放。换个动作或部位试试。');
+        for (const item of items) {
+          const entry = button(list,'entry','',()=>replay(item),'next');
+          const pair = node(entry,'span','pair');
+          node(pair,'strong','',(item.zone || '身体')+' · '+(item.action || '轻碰'));
+          const date = stamp(item);
+          const when = date.getTime()>1e12 ? day(date)+' '+precise(date) : '时间未记录';
+          node(pair,'small','stamp',when+(favoriteKeys.has(identity(item))?' · 已收藏':''));
+        }
+      }
+      render();
+      node(body,'p','muted','这里包括最近 24 段触摸和收藏的回放，重复的只显示一次。');
+    }
     if (page === 'calendar' || page === 'diary') {
       const tabs = node(body,'div','tabs');
       const content = node(body,'div','content');
-      function pick(mode) {
+      function pick(nextMode) {
+        mode = nextMode;
         title.textContent = names[mode];
         for (const tab of tabs.children) tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
         content.replaceChildren();
@@ -5519,6 +5618,7 @@ window.hugpetBook = (() => {
       },'next');
     }
     sheet.showModal();
+    if (resume.top) body.scrollTop = resume.top;
   }
   function labelDevice() {
     const root=document.querySelector('[data-testid="family-screen"] .device-card');
@@ -5552,6 +5652,8 @@ window.hugpetBook = (() => {
     }
     const obs=screen?.querySelector('.touch-observation');
     if (obs?.querySelector('.replay-stage') && !obs.querySelector('.nb-save')) {
+      const browse = button(obs.querySelector('h2'),'browse','全部回放 ›',()=>openBook('history',browse));
+      browse.setAttribute('aria-haspopup','dialog');
       const save = button(null,'save','收藏这次互动',()=>{
         if(!save.item) return;
         if(liked(save.item)) return openBook('stars',save);
@@ -5567,7 +5669,11 @@ window.hugpetBook = (() => {
         if(save.item && identity(save.item)===key) return;
         const recent=window.hugpetLoadSamples().find(item=>identity(item)===key);
         save.item=recent || stars().find(item=>identity(item)===key);
-        msg.textContent=!recent && save.item ? '正在回看收藏 · '+save.item.zone+' · '+precise(stamp(save.item)) : '';
+        msg.textContent='';
+        if (!recent && save.item) {
+          const date = stamp(save.item);
+          obs.dataset.archivedLabel = '正在回看收藏 · '+(save.item.zone || '身体')+(date.getTime()>1e12?' · '+day(date)+' '+precise(date):'');
+        } else delete obs.dataset.archivedLabel;
         save.hidden=!save.item;
         update();
       };
@@ -5594,7 +5700,7 @@ window.hugpetBook = (() => {
     }
   }
   window.addEventListener('storage', e=>{ if(e.key===STAR_KEY) update(); if(e.key===DEVICE_KEY) labelDevice(); });
-  return { mount, identity, clear };
+  return { mount, identity, clear, replayData, confirmClear:source=>openBook('erase',source) };
 })();
 </script>
 
@@ -5762,7 +5868,17 @@ window.hugpetBook = (() => {
     ctx.drawImage(scratch,left,top);ctx.restore();
   }
 
+  // Only the replay canvas has a recorded response, independent of the live eye preference.
+  const replaySignals = new WeakMap();
   function activeSignal(now){
+    if (base?.closest('.replay-stage')) {
+      const kind = base.dataset.response;
+      if (kind !== 'heart' && kind !== 'star') return null;
+      if (!replaySignals.has(base)) replaySignals.set(base,now);
+      const age = now - replaySignals.get(base);
+      const duration = kind === 'heart' ? 1800 : 1200;
+      return age < duration ? {kind,age,duration,persistent:false} : null;
+    }
     const [kind,started]=String(base?.dataset.tryEye||'').split(':');
     if(kind==='heart'||kind==='star'){
       const age=now-Number(started),duration=kind==='star'?7000:7500;
@@ -5834,7 +5950,7 @@ window.hugpetBook = (() => {
   }
 
   function render(){
-    if(!overlay||!frontImage?.complete)return;
+    if(!overlay||!frontImage?.complete||!photoLayer){raf=0;return}
     const now=performance.now(),dt=Math.min(50,Math.max(0,now-last));last=now;
     const active=now<returnAt||returnAt===Infinity,signal=activeSignal(now),heartLook=signal?.kind==='heart'?Math.min(1,signal.age/260,(signal.duration-signal.age)/260):0,tx=(active?targetX:0)+Math.sin(signal?.age/430||0)*.075*heartLook,ty=(active?targetY:0)-.105*heartLook+Math.cos(signal?.age/520||0)*.018*heartLook;
     const alpha=1-Math.exp(-dt/(active?90:220));gazeX+=(tx-gazeX)*alpha;gazeY+=(ty-gazeY)*alpha;
@@ -5893,7 +6009,7 @@ window.hugpetBook = (() => {
   function detach(){observer?.disconnect();observer=null;clearIdle();clearBlink();if(base)delete base.dataset.frontCovered;overlay?.remove();fxLayer?.remove();overlay=null;fxLayer=null;base=null;frontImage=null;photoLayer=null;activeIris='';wasVisible=false;eyeSources=[];touchTrail=[];trailUntil=0;if(raf)cancelAnimationFrame(raf);raf=0}
   function attach(next){
     if(!next||next===base)return;detach();base=next;overlay=document.createElement('canvas');overlay.className='hugpet-pure-front-anchor';overlay.width=1080;overlay.height=1296;overlay.dataset.visible='false';overlay.setAttribute('aria-label','诺诺高清正面，可轻点、长按、顺毛或横向转动');base.parentElement.append(overlay);fxLayer=document.createElement('canvas');fxLayer.className='hugpet-touch-fx';fxLayer.width=1080;fxLayer.height=1296;fxLayer.setAttribute('aria-hidden','true');base.parentElement.append(fxLayer);
-    frontImage=new Image;frontImage.decoding='async';frontImage.onload=()=>{refreshPhoto();render();syncRect();syncVisibility()};frontImage.src=FRONT_SRC;
+    frontImage=new Image;frontImage.decoding='async';frontImage.onload=event=>{if(event.target!==frontImage)return;refreshPhoto();requestRender();syncRect();syncVisibility()};frontImage.src=FRONT_SRC;
     observer=new MutationObserver(()=>{if(selectedIris()!==activeIris)refreshPhoto();syncRect();syncVisibility();requestRender()});observer.observe(base,{attributes:true,attributeFilter:['data-angle','data-interaction','data-ready','data-iris','data-hugging','data-response','data-eye-style','data-try-eye','style','class']});
     window.addEventListener('resize',syncRect,{passive:true});syncRect();syncVisibility();
     window.hugpetFrontGazeState=()=>({angle:Number(base?.dataset.angle||0),front:overlay?.dataset.visible==='true',gazeX:Number(overlay?.dataset.gazeX||0),gazeY:Number(overlay?.dataset.gazeY||0),dragging:Boolean(gesture?.rotating),holding:Boolean(gesture&&!gesture.rotating)});
