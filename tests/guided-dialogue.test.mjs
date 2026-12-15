@@ -153,6 +153,72 @@ test('the guided listener reflects a detail without practising, the plan uses a 
   assert.doesNotMatch(await chat.send('我不想打他们'), /先别动手/);
 });
 
+test('a child may rehearse a concrete repair without asking to be forgiven', async () => {
+  for (const deviceOnly of [false,true]) {
+    let calls = 0;
+    const chat = dialog({fetch:async () => { calls++; throw Error('offline'); }});
+    Object.assign(chat.state, {stage:'chat',deviceOnly});
+    const lines = [];
+    for (const line of ['我不小心把同桌的积木碰倒了','我不是故意的','我想道歉','对不起，我可以帮你搭回去吗','他说不用']) {
+      lines.push(await chat.send(line));
+    }
+    assert.notEqual(lines[0],lines[1]);
+    assert.match(lines[1], /不小心|不是故意/);
+    assert.match(lines[2], /积木.*帮忙搭回去/);
+    assert.match(lines[3], /等一等/);
+    assert.match(lines[4], /停下来/);
+    assert.doesNotMatch(lines[4], /不接受|不原谅/);
+    assert.ok(lines.every(line => (line.match(/[？?]/g)||[]).length <= 1));
+    assert.doesNotMatch(lines.join(''), /你必须|一定会原谅|快去|都是你的错/);
+    assert.equal(calls,0);
+    assert.equal(chat.state.practice,null);
+  }
+});
+
+test('declining, receiving and asking for an apology are distinct from admitting a mistake', async () => {
+  const chat = dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  assert.match(await chat.send('老师让我道歉，但不是我弄坏的'), /自己的经历/);
+  assert.match(await chat.send('怎么说'), /请先听我讲完/);
+  assert.match(await chat.send('我想让他道歉'), /对你很重要/);
+  assert.match(await chat.send('好'), /刚才的事我还很在意/);
+  assert.match(await chat.send('他已经跟我道歉了，但我还不想原谅他'), /不用马上/);
+  assert.match(await chat.send('可以'), /先静一静/);
+  assert.match(await chat.send('我道歉了，他还是不肯原谅我'), /给对方一点时间/);
+  assert.match(await chat.send('我把别人的玩具弄坏了'), /接着讲/);
+  assert.match(await chat.send('我不想道歉'), /先缓一缓/);
+  assert.match(await chat.send('我不想说了'), /停在这里/);
+  assert.equal(chat.state.practice,null);
+});
+
+test('guided listening does not prescribe repair and safety still takes priority', async () => {
+  const chat = dialog();
+  Object.assign(chat.state,{stage:'event',happened:'我刚才骂了同桌',deviceOnly:true});
+  assert.doesNotMatch(await chat.send(chat.state.happened), /？|对不起/);
+  chat.state.stage = 'detail';
+  assert.doesNotMatch(await chat.send('我也想说对不起'), /你可以说|如果愿意|需要我帮|？/);
+  chat.state.stage = 'hope';
+  assert.match(await chat.send('我想跟他道歉'), /我会换个说法/);
+  chat.state.stage = 'next';
+  assert.match(await chat.send('他说要打我，逼我道歉'), /大人/);
+  assert.doesNotMatch(JSON.stringify(chat.state.cloudHistory), /打我/);
+});
+
+test('a correction or a topic switch drops the previous repair suggestion', async () => {
+  const chat = dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  await chat.send('我把他的积木碰倒了');
+  assert.match(await chat.send('不对，不是我碰倒的'), /不用急着认错/);
+  assert.doesNotMatch(await chat.send('教我怎么说'), /是我弄倒的/);
+  assert.match(await chat.send('不是我把他的积木碰倒的'), /自己的经历/);
+  assert.doesNotMatch(await chat.send('我没说过我喜欢红色'), /认错/);
+  await chat.send('我说了难听的话');
+  assert.match(await chat.send('讲个故事'), /扣子/);
+  assert.match(await chat.send('继续'), /云朵/);
+  assert.match(await chat.send('同桌拿了我的彩笔'), /彩笔/);
+  assert.match(await chat.send('我想拿回来'), /想一起练/);
+});
+
 test('spoken negation, corrections and resolutions do not trigger the opposite emotion', () => {
   const reply = dialog().localCompanionReply;
   for (const text of ['我不喜欢这样', '我没赢', '我不太开心', '我没被表扬']) {

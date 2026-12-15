@@ -4193,6 +4193,90 @@ function reply(raw){
       return /^(?:(?:诺诺|我|现在|今天|暂时|还是|先)[，,\s]*)*(?:不(?:太)?想(?:要)?|不要|别)(?:再|你|被你)?抱(?:抱)?(?:我|一下)?(?:了|啦|吧)?(?:[，,。！？.!?\s]|$)/.test(String(message || '').trim());
     }
     // Only noun labels from this list can appear in the rehearsal. Never quote arbitrary names or details.
+    // A child asking for an apology and a child offering one need different kinds of support.
+    function repairTopic(s) {
+      if (/(?:不是我|我没(?:有)?|[他她]们?以为我|老师以为我)(?:不小心)?(?:把.{0,12})?(?:弄坏|弄倒|弄丢|碰倒|推倒|撞倒|撕坏|摔坏|骂|做的)|我被冤枉|他们冤枉我/.test(s)) return 'disputed';
+      if (/[他她](?:不肯|不愿意|没|没有)道歉|我(?:希望|想让|想听)[他她].{0,5}(?:道歉|说对不起)|[他她]把我的.{1,6}(?:弄坏|碰倒|推倒|撞倒)/.test(s) && !/向我道歉了|跟我道歉了|说了对不起|不想原谅/.test(s)) return 'request';
+      if (/我(?:还|就是|真的|暂时)?不想原谅|我(?:一定|必须|应该|要)原谅|[他她](?:已经|也)?(?:跟我|向我|给我|对我)?(?:道歉了|说了?对不起)/.test(s)) return 'receive';
+      if (/让我(?:们)?(?:都|互相|先)?(?:道歉|说对不起)|非要我道歉|逼我道歉|我(?:还|现在|暂时)?不想(?:道歉|说对不起)/.test(s)) return 'pressure';
+      if (/我(?:不小心|刚才|刚刚|一生气|失手)?(?:把.{0,12})?(?:碰倒|弄倒|撞倒|推倒|碰散|弄散|碰塌|弄塌)/.test(s) && /积木|积木塔|城堡/.test(s)) return 'blocks';
+      if (/我(?:不小心|刚才|刚刚|一生气|失手)?(?:把.{0,12})?(?:弄坏|摔坏|撕坏|弄破|弄断|弄脏|弄丢)/.test(s) && /同学|同桌|朋友|[他她]的|别人的|弟弟|妹妹|哥哥|姐姐/.test(s)) return 'object';
+      if (/我(?:刚才|刚刚|一生气|生气时)?(?:骂了|嘲笑了|取笑了|笑话了|说了伤人|说了难听|给.{1,4}起了外号)/.test(s)) return 'words';
+      if (/我(?:也|好|很|现在|有点)?想(?:[跟向给对].{1,5})?(?:说对不起|道歉|补救)|怎么(?:[跟向].{1,5})?道歉|我(?:已经|都)?(?:道过歉|道歉了|说了对不起)|[他她]不(?:肯|愿意)?原谅我/.test(s)) return 'offer';
+      return '';
+    }
+    function repairTurn(message) {
+      const s = String(message || '').replace(/[，,。！？!?\s]/g, '');
+      const chat = state.stage === 'chat';
+      const prior = chat && state.practice?.kind === 'repair' ? state.practice : null;
+      const fromEvent = ['detail','hope','next'].includes(state.stage) ? repairTopic(state.happened || '') : '';
+      const topic = repairTopic(s);
+      const context = prior?.topic || fromEvent;
+      const subject = topic === 'offer' && ['blocks','object','words'].includes(context) ? context : topic || context;
+      if (!subject || (!topic && chat && playConcern(s))) return null;
+      const turn = (line, step) => ({line, next:step ? {kind:'repair',topic:subject,step} : null});
+      const help = /怎么说|怎么道歉|怎么做|怎么办|帮我想|教我|练一句|练练|怎么补|想补救|想道歉|我想说对不起|想[跟向给对].{1,5}(?:道歉|说对不起)/.test(s) && !/不想道歉|不想补救|不想说对不起|不用教/.test(s);
+      const listen = /先听|听我说|只想说|别教我|不想练|不想想办法|先不练/.test(s);
+      const ready = /^(?:好呀?|好啊|想|可以|嗯嗯?|行|愿意|试试)$/.test(s);
+      const wantsSpace = /还不想|不原谅|不想原谅|不愿意原谅|不想和好|不想见|不想理/.test(s);
+      if (prior && /^(?:算了|先不说了|不用了|不练了|不了|不想|不想了|先不练了)$/.test(s)) return turn('好，先停在这里。不用现在就决定。');
+      if (state.stage === 'detail' || listen || (prior?.step === 'listen' && !help)) {
+        if (wantsSpace) return turn('嗯，你现在还没准备好。可以慢慢来。','listen');
+        if (/我不是故意的|我不小心/.test(s)) return turn('你想让我知道，那是一次不小心。我听到了。','listen');
+        if (/讲个故事|陪我玩|换个话题/.test(s) && chat) return null;
+        return turn('我听着。你可以按自己的顺序说，不用急着想办法。','listen');
+      }
+      if (subject === 'disputed' || subject === 'pressure') {
+        if (subject === 'pressure' && /不想(?:道歉|说对不起)/.test(s)) return turn('好，先缓一缓。等你准备好了，再想想有什么能补救的。','listen');
+        if (help || state.stage === 'hope' || (prior?.step === 'offer' && ready)) return turn('可以对大人说：“我也想说说我看到的事，请先听我讲完。”');
+        if (topic) return turn('可以先把自己的经历讲清楚，不用急着认错。' + (chat ? '想练一句怎么开口吗？' : ''),'offer');
+      }
+      if (subject === 'request') {
+        if (help || state.stage === 'hope' || (prior?.step === 'offer' && ready)) return turn('可以说：“刚才的事我还很在意。我想跟你说说。”如果不方便开口，可以请老师帮忙。');
+        if (topic) return turn('这件事对你很重要。' + (chat ? '想练练怎么让对方知道吗？' : ''),'offer');
+      }
+      if (subject === 'receive') {
+        if (help || state.stage === 'hope' || (prior?.step === 'offer' && ready)) return turn('你可以说：“我想先静一静，等我准备好了再聊。”也可以请大人陪你说。');
+        if (topic || wantsSpace || /还在生气|还很难过|没关系吗/.test(s)) {
+          return turn('要不要原谅，由你决定。不用马上说“没关系”。' + (chat ? '想练一句回应吗？' : ''),'offer');
+        }
+      }
+      if (['blocks','object','words','offer'].includes(subject)) {
+        if (prior && !help && /我不是故意的|我只是没注意|我是不小心的/.test(s)) {
+          return turn('我听到了，你不是故意的。要不要一起想想，现在能怎么帮忙？','offer');
+        }
+        if (/说不出口|不敢说|不敢去|还没准备好/.test(s)) return turn('先不用去说。可以先写下来，或者请信任的大人陪着你。','listen');
+        if (/不让我帮|说不用|说不要|不用我帮|不想让我帮/.test(s)) {
+          return turn('那就先停下来。可以说：“好，我知道了。”想帮忙也要听对方的意思。');
+        }
+        if (/不原谅我|不肯原谅我|不愿意原谅我|不想理我|不接受|不想见我|让我走开|让我别烦/.test(s)) {
+          return turn('可以先停下来，给对方一点时间。道歉后，对方也可以暂时不接受。');
+        }
+        if (/我是坏孩子|我是不是坏|我很坏|我太坏/.test(s)) return turn('一件事不能决定你是怎样的人。我们可以只看这件事，还有什么能补一补。','offer');
+        if (/已经.{0,4}道歉|道过歉|道歉了|说了对不起/.test(s)) return turn('你已经开口了。' + (chat ? '要是对方愿意，可以问问有什么能帮忙的。' : '我听到了。'),'after');
+        if (prior?.step === 'practice' && /^(?:对不起|抱歉|我可以帮|我想帮|要不要我帮)/.test(s)) {
+          return turn('我听到了。说完可以等一等，听听对方怎么想。','after');
+        }
+        if (subject === 'blocks' && /帮.{0,4}搭|重新搭|搭回去|搭好/.test(s)) return turn('可以先问：“需要我帮忙搭回去吗？”等对方点头再动手。','after');
+        if (state.stage === 'next') return turn(/先问|问问|愿不愿意/.test(s)
+          ? '嗯，问完就等一等。对方说不用，也可以尊重这个答案。'
+          : '你可以先问对方愿不愿意。如果对方说不用，就停下来。');
+        if ((state.stage === 'hope' && /道歉|补救|帮忙|说对不起|怎么说|搭回去|修好|想办法/.test(s)) || (chat && (help || (prior?.step === 'offer' && ready)))) {
+          const phrase = {
+            blocks:'对不起，积木是我弄倒的。需要我帮忙搭回去吗？',
+            object:'对不起。我想补救，我们可以一起请大人帮忙吗？',
+            words:'对不起，刚才那样说不合适。我会换个说法。',
+            offer:'对不起。我想听听你希望我怎么做。'
+          }[subject];
+          return turn('如果愿意，可以试试：“' + phrase + '”也可以用你自己的话。','practice');
+        }
+        if (topic) {
+          const opening = subject === 'blocks' ? '积木倒了。' : subject === 'words' ? '你想起了刚才说的话。' : '我听到了。';
+          return turn(opening + (chat ? '要一起想想能做点什么吗？也可以接着讲。' : '你可以慢慢说。'),'offer');
+        }
+      }
+      return null;
+    }
     // The child may care about being included, or about keeping an agreed turn.
     function playConcern(text) {
       const s = String(text || '').replace(/[，,。！？!?\s]/g, '');
@@ -4281,7 +4365,7 @@ function reply(raw){
       if (!start && !previous) return null;
       const noun = start ? item : previous.noun;
       const step = start ? 'start' : previous.step;
-      const turn = (line, next, need = previous?.need) => ({ line, next: next ? {noun, step:next, need} : null });
+      const turn = (line, next, need = previous?.need) => ({ line, next: next ? {kind:'belongings', noun, step:next, need} : null });
       if (/^(?:我)?(?:不想再说|不练了|不用了|算了|不想练|不想说了|先不说|不想去说)(?:吧|了)?$/.test(s)) return turn('好，先不练了。什么时候想说，由你决定。');
       if (/只想说|听我说|只想让你听|先听着|不想听建议|不要出主意|别给我出主意|不想想办法|先别教我/.test(s)) return turn('好，你说，我听着。', 'listen');
       if (/打你|打他|打她|揍你|揍他|揍她|打回去|抢回来|抢回去/.test(s) && !/不要打|不想打|不会打|不打|不抢/.test(s)) {
@@ -4426,28 +4510,23 @@ function reply(raw){
         return reply;
       }
       const support = peerSupportLine(message);
-      const previousPractice = state.stage === 'chat' && state.practice?.kind !== 'play' ? state.practice : null;
-      const play = !support && !declinesHug(message) && !wantsPause(message) ? playTurn(message) : null;
-      state.practice = null;
       if (support) {
         // Do not relay a safety disclosure as history on the following turn.
+        state.practice = null;
         state.cloudReply = support;
         status.textContent = '先找可信任的大人陪你。';
         return state.cloudReply;
       }
-      if (declinesHug(message)) return finish(localCompanionReply(message), '诺诺听到了。');
-      if (wantsPause(message)) return finish('好，我们就停在这里。想安静一会儿也可以。', '可以随时停下来。');
-      if (play) {
-        if (state.stage === 'chat') state.practice = play.next;
-        return finish(play.line, '诺诺已在本机回应你。');
+      if (declinesHug(message) || wantsPause(message)) {
+        state.practice = null;
+        if (declinesHug(message)) return finish(localCompanionReply(message), '诺诺听到了。');
+        return finish('好，我们就停在这里。想安静一会儿也可以。', '可以随时停下来。');
       }
-      if (state.stage === 'chat') {
-        const turn = belongingsTurn(message, previousPractice);
-        if (turn) {
-          state.practice = turn.next;
-          return finish(turn.line, '诺诺已在本机回应你。');
-        }
-      }
+      const chat = state.stage === 'chat';
+      const turn = repairTurn(message) || playTurn(message) ||
+        (chat && belongingsTurn(message, state.practice?.kind === 'belongings' ? state.practice : null));
+      state.practice = chat && turn ? turn.next : null;
+      if (turn) return finish(turn.line, '诺诺已在本机回应你。');
       status.textContent = '诺诺正在想怎么回应你…';
       // Another tab may have forgotten or restricted a memory since this screen opened.
       if (state.stage !== 'chat') state.longMemory = loadDialogueMemory();
