@@ -302,7 +302,11 @@ function safeSideGaze(ctx,boxes,dir,amount,kind,vector){
  be=e;i=requestAnimationFrame(ke);return
 }
 if(directFrame!==-1){directFrame=-1;oe=-1;S=true;ee=true}
-const previousFrame=oe;if(S){fe();S=false;const angle=String(Math.round(m));if(t.dataset.angle!==angle)t.dataset.angle=angle}let c=previousFrame!==oe;const frame=Math.round(Math.max(0,oe)/2)%720;let boxes=visibleEyes(frame,m);t.dataset.eyeCount=String(boxes.length);let l=frame===0,u=boxes.length>0;e>T+260&&(T=e+3100+Math.random()*1600);let d=o?s:p===`hugging`?`hug`:f.current;if(t.dataset.tryEye){const [kind,time]=t.dataset.tryEye.split(":");d=kind;if(kind==="star"||kind==="heart"){C=kind==="star"?"✦":"♥";w=Number(time)+(kind==="star"?7000:7500)}else{C=``;w=0}}t.dataset.hugging=String(p===`hugging`),N.startsWith(`arm-`)&&!d&&(T=e+100);let g=0;M=M.filter(t=>e-t.time<2800);let _=e-he,v=_<320?jy(.72-ge*.38,.28,.72):0;ye+=(v-ye)*(1-Math.exp(-Math.min(80,e-be)/(v>ye?240:150))),be=e;let y=u&&_>220&&_<1400,x=u&&e>=_e&&e-_e<560;t.dataset.eye=y?`look-up`:x?`orient`:ye>.08?`relax`:`rest`;let D=u&&[`arm-left`,`arm-right`,`head`,`hug`,`brush`,`brush-soft`,`brush-deep`,`brush-playful`,`brush-arm`,`brush-pom`,`hold`,`soothe`,`press-firm`,`grip`,`grip-firm`,`pat-rhythm`,`rapid-pat`,`heavy-pat`].includes(d),te=l&&!o&&p===`pending`&&a!==null&&e-b>260,P=!!xe&&e-xe.time<620,F=!!(y||x||ye>.01||te||g||M.length||P||u&&C&&e<w||D||d!==N);const chosen=window.hugpetHeadEye, trial=t.dataset.tryEye?.split(":"), sinceTouch=e-_e;
+const previousFrame=oe;if(S){fe();S=false;const angle=String(Math.round(m));if(t.dataset.angle!==angle)t.dataset.angle=angle}let c=previousFrame!==oe;const frame=Math.round(Math.max(0,oe)/2)%720;let boxes=visibleEyes(frame,m);t.dataset.eyeCount=String(boxes.length);let l=frame===0,u=boxes.length>0;e>T+260&&(T=e+3100+Math.random()*1600);let d=o?s:p===`hugging`?`hug`:f.current;if(t.dataset.endStudioSignal){
+  if(w===Number(t.dataset.endStudioSignal)){C="";w=0;ee=true}
+  delete t.dataset.endStudioSignal
+}
+if(t.dataset.tryEye){const [kind,time]=t.dataset.tryEye.split(":");d=kind;if(kind==="star"||kind==="heart"){C=kind==="star"?"✦":"♥";w=Number(time)+(kind==="star"?7000:7500)}else{C=``;w=0}}t.dataset.hugging=String(p===`hugging`),N.startsWith(`arm-`)&&!d&&(T=e+100);let g=0;M=M.filter(t=>e-t.time<2800);let _=e-he,v=_<320?jy(.72-ge*.38,.28,.72):0;ye+=(v-ye)*(1-Math.exp(-Math.min(80,e-be)/(v>ye?240:150))),be=e;let y=u&&_>220&&_<1400,x=u&&e>=_e&&e-_e<560;t.dataset.eye=y?`look-up`:x?`orient`:ye>.08?`relax`:`rest`;let D=u&&[`arm-left`,`arm-right`,`head`,`hug`,`brush`,`brush-soft`,`brush-deep`,`brush-playful`,`brush-arm`,`brush-pom`,`hold`,`soothe`,`press-firm`,`grip`,`grip-firm`,`pat-rhythm`,`rapid-pat`,`heavy-pat`].includes(d),te=l&&!o&&p===`pending`&&a!==null&&e-b>260,P=!!xe&&e-xe.time<620,F=!!(y||x||ye>.01||te||g||M.length||P||u&&C&&e<w||D||d!==N);const chosen=window.hugpetHeadEye, trial=t.dataset.tryEye?.split(":"), sinceTouch=e-_e;
 /* free-gaze-frame */const freeLook=freeGazeVector(t,e,u&&!o&&!trial&&p!=="rotate");let style="",age=0,dir=ve<$/2?-1:1;
 if(!o&&holdEligible&&p==="pending"&&e-b>=650&&startPressure<=.68){if(!holdCue)beginHold();if(u){style="relax";age=Math.min(500,(e-b-650)*1.8);t.dataset.eye="relax"}}else if(u&&!trial&&!p&&e-releaseAt<1000){style="return";age=e-releaseAt;t.dataset.eye="look-up"}else if(u&&trial&&["head","follow","relax","return","search","caller"].includes(trial[0])){style=trial[0];age=(e-Number(trial[1]))%1800;dir=1}
 else if(u&&!o&&!trial&&p!=="rotate"){
@@ -423,7 +427,25 @@ if(ee||F||c||(style==="pointer"?freeLook.dirty:style)||hadEye||peeking||shade!==
    }
    ctx.putImageData(image,left,top);
  }
-};let iris='amber';try{iris=localStorage.getItem('hugpet.iris')||iris}catch{};function EyeRoom() {
+};let iris='amber';try{iris=localStorage.getItem('hugpet.iris')||iris}catch{};
+function storeStudioSettings(pairs) {
+  const changes=[]
+  try {
+    for(const [key,value] of pairs) {
+      const old=localStorage.getItem(key)
+      if(old===value)continue
+      localStorage.setItem(key,value)
+      changes.push([key,old])
+    }
+    return true
+  } catch {
+    for(const [key,old] of changes.reverse()) {
+      try { if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old) } catch {}
+    }
+    return false
+  }
+}
+function EyeRoom() {
   const h = b.createElement
   const [open, show] = b.useState(false);const [tab,switchTab]=b.useState("eyes")
   const [draft, pick] = b.useState(window.hugpetHeadEye)
@@ -432,7 +454,11 @@ if(ee||F||c||(style==="pointer"?freeLook.dirty:style)||hadEye||peeking||shade!==
   function clear() {
     clearTimeout(timer.current)
     const pet = document.querySelector('.home-screen canvas[data-angle], .home-screen canvas.fur-portrait')
-    if (pet) delete pet.dataset.tryEye
+    if (pet) {
+      const [kind,start]=(pet.dataset.tryEye||'').split(':')
+      if(kind==='star'||kind==='heart')pet.dataset.endStudioSignal=String(Number(start)+(kind==='star'?7000:7500))
+      delete pet.dataset.tryEye
+    }
   }
   b.useEffect(()=>clear,[])
   function tryOn(id) {pick(id);window.hugpetHeadEye=id;previewEye(id)}
@@ -442,27 +468,76 @@ if(ee||F||c||(style==="pointer"?freeLook.dirty:style)||hadEye||peeking||shade!==
     if (pet) pet.dataset.tryEye = id + ':' + performance.now()
     timer.current = setTimeout(clear,4000)
   }
-  function close() {clear();try{window.hugpetHeadEye=localStorage.getItem('hugpet.head.eye')||'head'}catch{window.hugpetHeadEye='head'};const c=document.querySelector('.home-screen .fur-portrait');if(c)delete c.dataset.iris;setColor(iris);show(false)}
+  const [voice,setVoice] = b.useState(window.hugpetPreferredVoice)
+  const [loading,waitForVoice] = b.useState(false)
+  const [error,report] = b.useState('')
+  b.useLayoutEffect(()=>{
+    if(error)document.querySelector('.eye-tray')?.scrollTo({top:0,behavior:'instant'})
+  },[error])
+  function changeTab(item) {
+    clear();report('');waitForVoice(false);switchTab(item)
+    if(item==='eyes') tryOn(draft)
+    else {
+      window.hugpetHeadEye=saved
+      const pet=document.querySelector('.home-screen .fur-portrait')
+      if(pet) delete pet.dataset.iris
+    }
+  }
+  b.useLayoutEffect(()=>{
+    if(!open)return
+    const tray=document.querySelector('.eye-tray')
+    if(!tray)return
+    tray.scrollTop=0
+    const outer=tray.closest('.mobile-scroll')
+    if(outer)outer.scrollTop=0
+    if(tab!=='eyes'){
+      if(voice!==window.hugpetPreferredVoice)tray.querySelector('.timbre[data-selected=true]')?.scrollIntoView({block:'nearest',behavior:'instant'})
+      return
+    }
+    const pet=document.querySelector('.home-screen .fur-portrait')
+    if(pet)pet.dataset.iris=color
+    const look=tray.querySelector('.studio-looks [aria-pressed=true]')
+    if(look) look.parentElement.scrollLeft=look.offsetLeft-(look.parentElement.clientWidth-look.offsetWidth)/2
+    const irisButton=tray.querySelector('.iris-colors button[aria-pressed=true]')
+    centerColor(irisButton,'instant')
+    return ()=>{clearTimeout(irisButton?.parentElement?._pickTimer)}
+  },[open,tab])
+  function close() {
+    clear();report('');waitForVoice(false)
+    try{window.hugpetHeadEye=localStorage.getItem('hugpet.head.eye')||'head'}catch{window.hugpetHeadEye=saved}
+    const pet=document.querySelector('.home-screen .fur-portrait')
+    if(pet) delete pet.dataset.iris
+    setVoice(window.hugpetPreferredVoice);setColor(iris);show(false);switchTab('eyes')
+  }
   function use() {
-    iris=color;try{localStorage.setItem("hugpet.iris",color)}catch{};window.hugpetHeadEye = draft
-    try {localStorage.setItem('hugpet.head.eye',draft)} catch {}
+    if(!storeStudioSettings([['hugpet.iris',color],['hugpet.head.eye',draft]])){
+      report('没有保存成功，请检查本机存储空间后重试。');return
+    }
+    iris=color;window.hugpetHeadEye=draft
     save(draft);window.dispatchEvent(new CustomEvent("hugpet-applied",{detail:{type:"eye",value:draft,color}}));close()
   }
   function centerColor(button,behavior='smooth'){
-    const rail=button?.parentElement;if(!rail)return;rail._programmaticUntil=performance.now()+1800;rail.scrollTo({left:button.offsetLeft-(rail.clientWidth-button.offsetWidth)/2,behavior})
+    const rail=button?.parentElement;if(!rail)return;clearTimeout(rail._pickTimer);rail._programmaticUntil=performance.now()+(behavior==='instant'?80:600);rail.scrollTo({left:button.offsetLeft-(rail.clientWidth-button.offsetWidth)/2,behavior})
   }
   function railPick(event){
     const rail=event.currentTarget;if(performance.now()<(rail._programmaticUntil||0))return;clearTimeout(rail._pickTimer);rail._pickTimer=setTimeout(()=>{
+      if(!rail.isConnected)return
       const center=rail.scrollLeft+rail.clientWidth/2,buttons=[...rail.querySelectorAll('button')];
       const best=buttons.reduce((winner,button)=>Math.abs(button.offsetLeft+button.offsetWidth/2-center)<Math.abs(winner.offsetLeft+winner.offsetWidth/2-center)?button:winner,buttons[0]);
       if(best&&best.getAttribute('aria-pressed')!=='true')best.click();
     },90)
   }
-  return h(b.Fragment,null,h('button',{className:'eye-entry','aria-expanded':open,onClick:()=>{if(open)close();else{pick(saved);show(true);tryOn(saved);setTimeout(()=>{const tray=document.querySelector('.eye-tray');if(tray)tray.scrollTop=0;const active=document.querySelector('.iris-colors button[aria-pressed="true"]');centerColor(active,'instant')},0)}}},open?'完成预览':h(b.Fragment,null,h('i',{className:'entry-eye-icon','aria-hidden':true}),h('span',null,'眼神与声音'))),
+  return h(b.Fragment,null,h('button',{className:'eye-entry','aria-expanded':open,onClick:()=>{if(open)close();else{pick(saved);show(true);tryOn(saved)}}},open?'完成预览':h(b.Fragment,null,h('i',{className:'entry-eye-icon','aria-hidden':true}),h('span',null,'眼神与声音'))),
     open && h('section',{className:'eye-tray','aria-label':'眼神试戴'},
-      h('header',{className:'studio-head'},h('nav',{'aria-label':'预览项目'},['eyes','voice'].map((item)=>h('button',{key:item,'aria-pressed':tab===item,onClick:()=>{clear();switchTab(item);if(item==='eyes')tryOn(draft)}},item==='eyes'?'眼神':'声音'))),tab==='eyes'?h('button',{className:'studio-use',onClick:use},'使用'):h('button',{className:'studio-use',type:'submit',form:'voice-choices'},'使用')),tab==='voice'?h(LocalVoiceChoices,{onApply:close,previewEye}):h(b.Fragment,null,
-      h('div',null,[['head','抬眼','◉'],['heart','爱心','♥'],['star','星光','✦'],['follow','好奇追视'],['relax','顺毛放松'],['return','停手回望'],['search','找找你']].map(([id,name,mark])=>h('button',{key:id,'aria-pressed':draft===id,onClick:()=>tryOn(id)},h(EyeThumb,{kind:id}),name))),
-      h('fieldset',{className:'iris-colors',onScroll:railPick},h('legend',null,'滑动选瞳色'),[['amber','琥珀','#b48857'],['jade','青玉','#789d90'],['lilac','丁香','#a99aaf'],['blue','晴空','#8199aa'],['rose','蜜桃','#af8d94'],['mint','薄荷','#8eaaa2'],['cocoa','可可','#9e7c64'],['night','夜蓝','#626d83']].map(([key,name,swatch])=>h('button',{key,'aria-pressed':color===key,style:{'--swatch':swatch},onClick:event=>{setColor(key);const c=document.querySelector('.home-screen .fur-portrait');if(c)c.dataset.iris=key;tryOn(draft);centerColor(event.currentTarget)}},name))),h('small',null,({head:'轻碰额头，我会抬眼。',heart:'轻碰额头，我会睁着眼睛亮起小爱心。',star:'轻碰额头，我眼里会闪一颗小星星。',follow:'碰一碰我的左边或右边，我会朝那边看。',relax:'慢慢顺着毛摸，我的眼皮会轻轻放松。',return:'顺顺毛，再停一停，我会抬眼看看你。',search:'碰一下手臂，我会左右找找，再望向你的手。'})[draft]))))
+      h('header',{className:'studio-head'},
+        h('button',{className:'studio-back',type:'button','aria-label':'返回首页',onClick:close},'‹'),
+        h('nav',{'aria-label':'预览项目'},['eyes','voice'].map(item=>h('button',{key:item,'aria-pressed':tab===item,onClick:()=>{if(item!==tab)changeTab(item)}},item==='eyes'?'眼神':'声音'))),
+        tab==='eyes'?h('button',{className:'studio-use',onClick:use},'使用'):h('button',{className:'studio-use',type:'submit',form:'voice-choices',disabled:loading||voice===window.hugpetPreferredVoice},loading?'加载中':'使用')),
+      error && h('p',{className:'studio-failure',role:'alert'},error),
+      tab==='voice'?h(LocalVoiceChoices,{onApply:close,previewEye,draft:voice,setDraft:setVoice,waitForVoice,report}):h(b.Fragment,null,
+      h('p',{className:'studio-choice-meta'},'先试一种眼神，再左右滑动挑瞳色'),
+      h('div',{className:'studio-looks'},[['head','抬眼','◉'],['heart','爱心','♥'],['star','星光','✦'],['follow','好奇追视'],['relax','顺毛放松'],['return','停手回望'],['search','找找你']].map(([id,name,mark])=>h('button',{key:id,'aria-pressed':draft===id,onClick:()=>tryOn(id)},h(EyeThumb,{kind:id}),name))),
+      h('fieldset',{className:'iris-colors',onScroll:railPick,onPointerDown:e=>{e.currentTarget._programmaticUntil=0},onWheel:e=>{e.currentTarget._programmaticUntil=0}},h('legend',null,'滑动选瞳色'),[['amber','琥珀','#b48857'],['jade','青玉','#789d90'],['lilac','丁香','#a99aaf'],['blue','晴空','#8199aa'],['rose','蜜桃','#af8d94'],['mint','薄荷','#8eaaa2'],['cocoa','可可','#9e7c64'],['night','夜蓝','#626d83']].map(([key,name,swatch])=>h('button',{key,'aria-pressed':color===key,style:{'--swatch':swatch},onClick:event=>{setColor(key);const c=document.querySelector('.home-screen .fur-portrait');if(c)c.dataset.iris=key;tryOn(draft);centerColor(event.currentTarget)}},name))),h('small',null,({head:'轻碰额头，我会抬眼。',heart:'轻碰额头，我会睁着眼睛亮起小爱心。',star:'轻碰额头，我眼里会闪一颗小星星。',follow:'碰一碰我的左边或右边，我会朝那边看。',relax:'慢慢顺着毛摸，我的眼皮会轻轻放松。',return:'顺顺毛，再停一停，我会抬眼看看你。',search:'碰一下手臂，我会左右找找，再望向你的手。'})[draft]))))
 } function PlayRoom({sound,onSample,onBack,onFree,onReflect}){
  const h=b.createElement
  const games=[['绒球暗号','pom','眼睛里藏着小小的光'],['这边，那边','look','猜猜我的目光会去哪儿'],['绒毛小路','fur','看看毛茸茸的小路会去哪儿']]
@@ -537,58 +612,90 @@ window.nonoSpeak = function(key, id = window.hugpetPreferredVoice, onError, stro
   audio.play().catch(error => { if (error.name !== 'AbortError') onError?.(); });
   return true;
 };
-function LocalVoiceChoices({onApply,previewEye}) {
-  const h = b.createElement;
-  const [draft, setDraft] = b.useState(window.hugpetPreferredVoice);
-  const [notice,setNotice] = b.useState('');
-  const [playing,setPlaying] = b.useState('');
-  const active = b.useRef(null);
-  b.useEffect(()=>()=>{const audio=active.current;active.current=null;audio?.pause()},[]);
-  function apply(event) {
+function LocalVoiceChoices({onApply,previewEye,draft,setDraft,waitForVoice,report}) {
+  const h=b.createElement;
+  const [feedback,tell]=b.useState(null);
+  const [playing,setPlaying]=b.useState('');
+  const active=b.useRef(null);
+  function stop(){
+    const request=active.current;
+    active.current=null;
+    if(!request)return;
+    clearTimeout(request.timer);
+    request.audio?.pause();
+  }
+  b.useLayoutEffect(()=>stop,[]);
+  b.useLayoutEffect(()=>{
+    if(feedback)document.querySelector('#voice-choices .voice-feedback')?.scrollIntoView({block:'nearest',behavior:'instant'});
+  },[feedback]);
+  function apply(event){
     event.preventDefault();
-    if (!nonoProfiles.some(([id])=>id===draft)) return;
-    window.hugpetPreferredVoice = draft;
-    try {localStorage.setItem('hugpet.voice.v21',draft)} catch {}
+    if (active.current?.pending || draft===window.hugpetPreferredVoice || !nonoProfiles.some(([id])=>id===draft))return;
+    if(!storeStudioSettings([['hugpet.voice.v21',draft]])){
+      report('声音未保存，请检查本机存储空间后重试。');
+      return;
+    }
+    window.hugpetPreferredVoice=draft;
     window.dispatchEvent(new CustomEvent('hugpet-applied',{detail:{type:'voice',value:draft}}));
     onApply();
   }
-  return h('form',{id:'voice-choices',onSubmit:apply},
-    nonoProfiles.map(([id,name,detail])=>h('section',{
-      key:id,className:'timbre','data-selected':id===draft,'aria-label':name
-    },h('img',{className:'voice-profile-art',src:window.hugpetVoiceProfileImages?.[id],alt:'','aria-hidden':'true'}),
-    h('header',null,h('strong',null,name),h('small',null,detail)),
-    h('div',{className:'voice-actions'},[['轻点','抬眼','silent'],['叫诺诺','嗯？','head'],['顺毛','唔～','brush-preview'],['哼唧',{warm:'咪呜～',soft:'唔…',bright:'啾啾'}[id],'hold']].map(([label,syllable,cue])=>
-      h('button',{key:cue,type:'button','data-playing':playing===id+cue,'aria-label':'试听'+name+label,
-        onClick:()=>{
-          setDraft(id);
-          setPlaying('');
-          setNotice('');
-          if(cue==='silent'){
-            active.current=null;
-            window.__hugpetAudio?.pause();
-            window.speechSynthesis?.cancel();
-            previewEye('head');
-            return;
-          }
-          const resting = cue==='brush-preview';
-          const key = resting ? 'preview-rest' : cue;
-          window.nonoSpeak(key,id,()=>setNotice('这次没有播出，可以再点一次播放。'));
-          const audio = window.__hugpetAudio;
-          active.current=audio;
-          audio.addEventListener('playing',()=>{
-            if(active.current!==audio || audio.paused)return;
-            setPlaying(id+cue);
-            previewEye(cue==='head' ? 'head' : 'relax');
-          },{once:true});
-          audio.addEventListener('ended',()=>{
-            if(active.current!==audio)return;
-            setPlaying('');
-            if(cue==='hold')previewEye('return');
-          },{once:true});
-        }
-      },cue!=='silent' && h('span',{'aria-hidden':true},'▶'),label,h('em',null,syllable))
-    )))),
-    notice && h('p',{role:'status'},notice)
+  function preview(id,cue){
+    stop();
+    report('');setPlaying('');waitForVoice(false);
+    if(cue==='silent'){
+      previewEye('head');
+      tell({id,text:'轻点只抬眼，点带 ▶ 的按钮试听声音。'});
+      return;
+    }
+    const request={pending:true};
+    active.current=request;
+    waitForVoice(true);
+    tell({id,text:'正在准备试听…'});
+    function failed(){
+      if(active.current!==request)return;
+      stop();waitForVoice(false);setPlaying('');
+      setDraft(window.hugpetPreferredVoice);
+      tell({id,text:'这次没有播出，声音未更换。点一下重试。'});
+    }
+    try {
+      const ok=window.nonoSpeak(cue==='brush-preview'?'preview-rest':cue,id,failed);
+      if(!ok || !window.__hugpetAudio)return failed();
+      const audio=request.audio=window.__hugpetAudio;
+      request.timer=setTimeout(failed,8500);
+      audio.addEventListener('error',failed,{once:true});
+      audio.addEventListener('playing',()=>{
+        if(active.current!==request || audio.paused)return;
+        clearTimeout(request.timer);
+        request.pending=false;
+        waitForVoice(false);setPlaying(id+cue);setDraft(id);tell(null);
+        previewEye(cue==='head'?'head':'relax');
+      },{once:true});
+      audio.addEventListener('ended',()=>{
+        if(active.current!==request)return;
+        if(request.pending)return failed();
+        active.current=null;setPlaying('');
+        if(cue==='hold')previewEye('return');
+      },{once:true});
+    } catch {failed()}
+  }
+  return h(b.Fragment,null,
+    h('div',{className:'voice-shelf-meta'},
+      h('strong',null,'听听哪一个最像诺诺'),
+      h('span',null,'点 ▶ 试听，喜欢再点右上角「使用」')),
+    h('form',{id:'voice-choices',onSubmit:apply},
+      nonoProfiles.map(([id,name,detail])=>h('section',{
+        key:id,className:'timbre','data-selected':id===draft,'aria-label':name
+      },h('img',{className:'voice-profile-art',src:window.hugpetVoiceProfileImages?.[id],alt:'','aria-hidden':'true'}),
+      h('header',null,h('strong',null,name),
+        id===window.hugpetPreferredVoice || id===draft ? h('span',{className:'sound-state'},id===window.hugpetPreferredVoice?'使用中':'待使用'):null,
+        h('small',null,detail)),
+      h('div',{className:'voice-actions'},[['轻点','抬眼','silent'],['叫诺诺','嗯？','head'],['顺毛','唔～','brush-preview'],['哼唧',{warm:'咪呜～',soft:'唔…',bright:'啾啾'}[id],'hold']].map(([label,syllable,cue])=>
+        h('button',{key:cue,type:'button','data-playing':playing===id+cue,'aria-label':cue==='silent'?name+'轻点抬眼，无声':'试听'+name+label,
+          onClick:()=>preview(id,cue)
+        },cue!=='silent' && h('span',{'aria-hidden':true},'▶'),label,h('em',null,syllable))
+      )),
+      feedback?.id===id && h('p',{className:'voice-feedback',role:'status'},feedback.text)
+    )))
   );
 }
 
@@ -4482,53 +4589,6 @@ function reply(raw){
       else item.removeAttribute('aria-current');
     });
   }
-  function mountStudioMeta() {
-    const tray = document.querySelector('.eye-tray');
-    const colors = tray?.querySelector('.iris-colors');
-    const options = colors?.previousElementSibling;
-    if (!tray || !colors || !options || tray.querySelector('.studio-choice-meta')) return;
-    const meta = document.createElement('p');
-    meta.className = 'studio-choice-meta';
-    meta.textContent = '先试一种眼神，再左右滑动挑瞳色';
-    options.before(meta);
-  }
-  function mountVoiceMeta() {
-    const choices = document.querySelector('#voice-choices');
-    const tray = choices?.closest('.eye-tray');
-    if (!choices || !tray || tray.querySelector('.voice-shelf-meta')) return;
-    const cards = Array.from(choices.querySelectorAll('.timbre'));
-    if (!cards.length) return;
-    const meta = document.createElement('div');
-    meta.className = 'voice-shelf-meta';
-    meta.innerHTML = '<strong>听听哪一个最像诺诺</strong><span>依次试试叫诺诺、顺毛和哼唧，喜欢再点使用</span>';
-    choices.before(meta);
-    const dots = document.createElement('div');
-    dots.className = 'voice-page-dots';
-    dots.setAttribute('aria-label', '声音页码');
-    const buttons = cards.map((card, index) => {
-      const dot = document.createElement('button');
-      dot.type = 'button';
-      const name = card.querySelector('strong')?.textContent.trim() || `第 ${index + 1} 个声音`;
-      dot.setAttribute('aria-label', `试听${name}`);
-      dot.onclick = () => choices.scrollTo({ left: card.offsetLeft - choices.offsetLeft, behavior: 'smooth' });
-      dots.append(dot);
-      return dot;
-    });
-    let syncFrame = 0;
-    const sync = () => {
-      cancelAnimationFrame(syncFrame);
-      syncFrame = requestAnimationFrame(() => {
-      const current = cards.reduce((best, card, index) => {
-        const distance = Math.abs((card.offsetLeft - choices.offsetLeft) - choices.scrollLeft);
-        return distance < best.distance ? { index, distance } : best;
-      }, { index: 0, distance: Infinity }).index;
-      buttons.forEach((dot, index) => dot.setAttribute('aria-current', index === current ? 'true' : 'false'));
-      });
-    };
-    choices.addEventListener('scroll', sync, { passive: true });
-    choices.after(dots);
-    sync();
-  }
   function mountTodayMemory() {
     const title = document.querySelector('[data-testid="memories-screen"] .page-title');
     if (!title || title.querySelector('.memory-today-summary')) return;
@@ -4561,8 +4621,7 @@ function reply(raw){
     mountMemoryStart();
     mountMemoryPolish();
     mountNavigationState();
-    mountStudioMeta();
-    mountVoiceMeta();
+
     mountTodayMemory();
     mountFamilyAccessibility();
     const home = document.querySelector('.home-screen .screen-content');
@@ -4571,15 +4630,6 @@ function reply(raw){
     let panel = home.querySelector('.home-richness');
     if (tray) {
       if (panel) panel.hidden = true;
-      const header = tray.querySelector('.studio-head');
-      if (header && !header.querySelector('.studio-back')) {
-        const back = document.createElement('button');
-        back.className = 'studio-back';
-        back.textContent = '‹';
-        back.setAttribute('aria-label', '返回首页');
-        back.onclick = () => home.querySelector('.eye-entry').click();
-        header.prepend(back);
-      }
       const tab = Array.from(tray.querySelectorAll('button')).find(button => button.textContent.trim() === wantedTab);
       if (wantedTab && tab) { wantedTab = ''; tab.click(); }
       return;
@@ -6347,6 +6397,28 @@ window.hugpetBook = (() => {
   .home-screen .screen-content:not(:has(.eye-tray)) .home-actions>.primary-action,
   .home-screen .screen-content:not(:has(.eye-tray)) .home-actions>.home-play{min-height:84px!important}
   .touch-screen.model-session .original-stage .fur-portrait{width:min(64vw,250px)!important}
+}
+</style>
+<style id="hugpet-studio-preview">
+/* Keep the pet and controls in view while only the option sheet scrolls. */
+.home-screen .mobile-scroll:has(.eye-tray)>.mobile-scroll-content{height:100%!important;grid-template-rows:minmax(0,1fr)!important}
+.home-screen .screen-content:has(.eye-tray){min-height:0!important;overflow:hidden!important;padding-bottom:0!important}
+.home-screen .screen-content:has(.eye-tray) .eye-tray{overscroll-behavior-y:contain;padding-bottom:max(18px,env(safe-area-inset-bottom,0px))!important}
+.home-screen .screen-content:has(.eye-tray) .eye-tray header.studio-head{z-index:12}
+.eye-tray .studio-head .studio-use:disabled{padding-inline:5px!important;white-space:nowrap;color:#725d88!important;background:#eee9f5!important;box-shadow:none!important}
+.eye-tray .studio-failure{position:sticky;top:0;z-index:3;padding:10px;background:#fff0ef;color:#873f50;font-size:13px;border-radius:12px}
+#voice-choices .timbre header{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap}
+#voice-choices .sound-state{font-size:11px;color:#665083;background:#eee8f7;border-radius:10px;padding:3px 6px;font-weight:650;white-space:nowrap}
+#voice-choices .voice-feedback{grid-column:1/-1;font-size:12px;line-height:1.45;color:#705576;margin:0}
+@media(max-width:500px){
+  .home-screen .screen-content:has(.eye-tray){padding-top:calc(max(env(safe-area-inset-top,0px),12px) + 62px)!important}
+  .home-screen .screen-content:has(.eye-tray) .eye-tray header.studio-head{top:max(env(safe-area-inset-top,0px),12px)!important}
+}
+@media(max-width:365px){
+  .home-screen .screen-content:has(.eye-tray) .studio-head nav button{min-width:0!important;padding-inline:7px!important}
+}
+@media(max-height:470px){
+  .home-screen .mobile-scroll:has(.eye-tray)>.mobile-scroll-content{height:auto!important;grid-template-rows:auto!important}
 }
 </style>
 <style id="hugpet-v77-mobile-detail-polish">
