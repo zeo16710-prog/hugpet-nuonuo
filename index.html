@@ -4217,7 +4217,6 @@ function reply(raw){
     function declinesHug(message) {
       return /^(?:(?:诺诺|我|现在|今天|暂时|还是|先)[，,\s]*)*(?:不(?:太)?想(?:要)?|不要|别)(?:再|你|被你)?抱(?:抱)?(?:我|一下)?(?:了|啦|吧)?(?:[，,。！？.!?\s]|$)/.test(String(message || '').trim());
     }
-    // Only noun labels from this list can appear in the rehearsal. Never quote arbitrary names or details.
     // A child asking for an apology and a child offering one need different kinds of support.
     function repairTopic(s) {
       if (/(?:不是我|我没(?:有)?|[他她]们?以为我|老师以为我)(?:不小心)?(?:把.{0,12})?(?:弄坏|弄倒|弄丢|碰倒|推倒|撞倒|撕坏|摔坏|骂|做的)|我被冤枉|他们冤枉我/.test(s)) return 'disputed';
@@ -4374,7 +4373,7 @@ function reply(raw){
       }
       const repeated = /每天|天天|每次|总是|老是|一直都|好几次|很多次|好几天|经常/;
       const isolation = /(?:叫|让|逼|要求)(?:大家|别人|所有人|其他同学|全班)(?:都)?(?:不要|别|不许|不能|不)(?:跟我玩|和我玩|理我|带我玩)/;
-      const pattern = playContext() && /^(?:他们|她们|他|她|同学|已经|这|可他们|可是他们|不是一次|不止一次)*(?:每天|天天|每次|总是|老是|一直|好几次|很多次|好几天|经常)(?:都)?(?:这样|是这样|这么做|这么说)?(?:了|的)?[！!?？]*$/.test(s);
+      const pattern = (playContext() || belongingsContext()) && /^(?:他们|她们|他|她|同学|已经|这|可他们|可是他们|不是一次|不止一次)*(?:每天|天天|每次|总是|老是|一直|好几次|很多次|好几天|经常)(?:都)?(?:这样|是这样|这么做|这么说)?(?:了|的)?[！!?？]*$/.test(s);
       if (pattern || isolation.test(s) ||
         (playConcern(s) && (repeated.test(s) || /高年级|一群人|好几个同学/.test(s))) ||
         /(?:每天|天天|老是|总是|经常|好几次|一群人|高年级|好几个同学).{0,10}(?:欺负我|抢我|拿走我的|藏我的|给我起外号|嘲笑我|笑话我|孤立我|不让我参加|不带我玩)|(?:欺负我|抢我的.{1,5}|嘲笑我).{0,5}(?:好几次|很多次)|(?:他们|同学|有人)(?:在)?欺负我/.test(s)) {
@@ -4382,55 +4381,88 @@ function reply(raw){
       }
       return '';
     }
-    function belongingsTurn(message, previous) {
+    // Keep only a known object name and a temporary intention, never a child's name.
+    function disputeItem(value, correction = false) {
+      const s = String(value || '').replace(/[，,。！!？?、\s]/g, '');
+      const name = '彩色铅笔|彩笔|铅笔盒|文具盒|铅笔|橡皮擦|橡皮|玩具车|小汽车|玩具|积木|贴纸|画笔|水彩笔|书包|绘本|书|本子|东西|笔袋|钢笔|水杯|尺子|笔(?!记|友)';
+      if (correction) return new RegExp('(?:不是.{1,8}是|说错了是|我说的是|其实是)(?:我的)?(' + name + ')(?:啦|呀|啊)?$').exec(s)?.[1] || '';
+      if (/(?:没有|没|不是|从不|不许|不要|别|不会|不能|要是|如果|假如)(?:再|他|她)?(?:拿|抢|藏|用|借)|我让|我同意|我借给|我请|帮我拿|帮我抢|我自己/.test(s)) return '';
+      const subject = '(?:他|她|别人|同学|朋友|同桌|有人|小伙伴|哥哥|姐姐|弟弟|妹妹)';
+      const action = '(?:抢走|拿走|拿去|藏起|抢|拿|藏|用|借走)';
+      const direct = new RegExp(subject + '.{0,12}?' + action + '了?我(?:的)?(' + name + ')');
+      const reversed = new RegExp(subject + '.{0,6}?把我的?(' + name + ')' + action);
+      return direct.exec(s)?.[1] || reversed.exec(s)?.[1] || '';
+    }
+    function belongingsContext() {
+      if (state.stage === 'chat') return state.practice?.kind === 'belongings' ? state.practice : null;
+      if (!['detail','hope','next'].includes(state.stage)) return null;
+      const noun = disputeItem(state.happened);
+      return noun ? {noun,step:state.stage} : null;
+    }
+    function belongingsTurn(message) {
       const s = String(message || '').replace(/[，,。！!？?、\s]/g, '');
-      const item = s.match(/(?:抢走|拿走|抢了|拿了|藏了|抢|拿|用|借走)(?:了)?我(?:的)?(彩色铅笔|彩笔|铅笔盒|文具盒|铅笔|橡皮擦|橡皮|玩具车|小汽车|玩具|积木|贴纸|画笔|水彩笔|书包|绘本|书|本子|东西)/)?.[1];
-      const start = item && !/(?:没有|没|不是|从不|不许|不要|别|不会|不能|要是|如果|假如)(?:再|他|她)?(?:拿|抢|藏|用|借)|我让|我同意|我借给|我请|帮我拿|帮我抢|我自己|还给我了/.test(s)
-        && /(?:他|她|别人|同学|朋友|同桌|有人|小伙伴|哥哥|姐姐|弟弟|妹妹)/.test(s);
-      if (!start && !previous) return null;
-      const noun = start ? item : previous.noun;
-      const step = start ? 'start' : previous.step;
-      const turn = (line, next, need = previous?.need) => ({ line, next: next ? {kind:'belongings', noun, step:next, need} : null });
+      const previous = belongingsContext();
+      const item = disputeItem(s);
+      if (!item && !previous) return null;
+      const corrected = previous && disputeItem(s, true);
+      const noun = corrected || item || previous.noun;
+      const step = item ? 'start' : previous.step;
+      const chat = state.stage === 'chat';
+      const turn = (line, next, need = previous?.need) => ({line, next: next ? {kind:'belongings',noun,step:next,need} : null});
       if (/^(?:我)?(?:不想再说|不练了|不用了|算了|不想练|不想说了|先不说|不想去说)(?:吧|了)?$/.test(s)) return turn('好，先不练了。什么时候想说，由你决定。');
-      if (/只想说|听我说|只想让你听|先听着|不想听建议|不要出主意|别给我出主意|不想想办法|先别教我/.test(s)) return turn('好，你说，我听着。', 'listen');
       if (/打你|打他|打她|揍你|揍他|揍她|打回去|抢回来|抢回去/.test(s) && !/不要打|不想打|不会打|不打|不抢/.test(s)) {
         return turn('先停一停，别动手。可以离开一会儿，请老师陪你把事情说清楚。');
       }
-      if (/已经还给我了|还我了|还给我了|拿回来了|已经解决了/.test(s) && !/没问|没经过/.test(s)) return turn('嗯，' + noun + '拿回来了。要是还有别的在意的地方，也可以告诉我。');
-      if (!start && /(?:他|她|对方|同学)(?:就是|还是|偏偏|如果|要是)?(?:不还|不给|不听|不答应|说不|不肯|不同意)|要是不还|如果不还/.test(s)) {
-        if (previous.need !== 'back' && !/不还|不给/.test(s)) return turn('你已经说了自己的想法，不用争下去。可以请老师陪你一起说。');
-        return turn('可以先走开，不用争抢。找老师时可以说：“我的' + noun + '还没拿回来，能帮我一起问问吗？”');
-      }
-      if (!start && /我不敢|说不出口|有点害怕|怕他|怕她|我害怕/.test(s)) return turn('不用自己去说。可以请信任的大人陪你，或者先把想说的话写下来。');
-      const focus = s.split(/而是|其实是|我在意的是|我想说的是|主要是/).at(-1);
+      if (corrected) return turn('嗯，是' + noun + '。谢谢你告诉我，我刚才听岔了。',step === 'listen' ? 'listen' : 'clarify','');
+      if (previous && /不是[他她]拿的|[他她]没(?:有)?拿|我弄错了|是我放错了/.test(s)) return turn('好，刚才那一点我听错了。谢谢你重新讲给我听。');
+      const focus = s.split(/而是|其实是|我在意的是|我想说的是|主要是|我是想/).at(-1);
       const decline = /不想借|不愿意借|不想给[他她]用|不想让[他她]用/.test(focus);
-      const ask = /没问我|没经过我同意|先问我|先问一下|要问我|不同意他拿/.test(focus);
-      const back = /想(?:先|赶快)?拿回|想要回|要回来|想让[他她]还|希望[他她]还|还给我|先还我/.test(focus) && !/不是想|不想要回|不想拿回/.test(focus);
-      const practice = /怎么说|该说什么|帮我想|想办法|练一句|试着说|教我说|我想练|练一练/.test(s);
-      if (step === 'listen' && !practice && !start) {
+      const ask = /没问我|没经过我同意|先问我|先问一下|要问我|不同意他拿|下次问我|问过我再|先问问我/.test(focus);
+      const back = /(?:想|要)(?:先|赶快)?(?:把.{1,8})?拿回|想要回|要回来|想让[他她]还|希望[他她]还|还给我|先还我|请还我/.test(focus) && !/不是想|不(?:想|要).{0,10}(?:拿回|要回|还给我)|没还给我|不还给我/.test(focus);
+      const returned = /还我了|还给我了|拿回来了|已经解决了/.test(s) && !/没还|没拿回|不还|如果|要是/.test(s);
+      if (returned && !ask && !decline) return turn('嗯，' + noun + '拿回来了。要是还有别的在意的地方，也可以告诉我。');
+      const both = !returned && ((ask && back) || (step === 'choose' && /都想|都要|两个都是|两样都是/.test(s)));
+      const need = decline ? 'decline' : both ? 'both' : ask ? 'ask' : back ? 'back' : item ? '' : previous.need;
+      const reflect = {
+        decline:'这次你不想借。自己的东西，你可以说不。',
+        both:'你想拿回' + noun + '，也希望下次别人先问你。',
+        ask:'你希望别人用你的' + noun + '前，先问问你。',
+        back:'你现在想拿回自己的' + noun + '。'
+      }[need];
+      const phrase = {
+        decline:'这次我不想借。',
+        both:'请把' + noun + '还给我，下次用之前先问我。',
+        ask:'下次用我的' + noun + '，请先问我。',
+        back:'请把我的' + noun + '还给我。'
+      }[need];
+      if (state.stage === 'event') return turn(reflect || '嗯，你说的是自己的' + noun + '。我在听。');
+      if (state.stage === 'detail') return turn(reflect || '嗯，关于' + noun + '的这一段，我也听到了。');
+      if (/只想说|听我说|只想让你听|先听着|不想听建议|不要出主意|别给我出主意|不想想办法|先别教我/.test(s)) return turn('好，你说，我听着。','listen',need);
+      const practice = /怎么说|该说什么|帮我想|想办法|练一句|试着说|教我说|我想练|练一练|怎么办/.test(s);
+      if (step === 'listen' && !practice && !item) {
         if (decline) return turn('嗯，这次你不想借。我听到了。','listen','decline');
-        if (ask) return turn('你在意的是，动你的' + noun + '之前要先问你。我听到了。','listen','ask');
-        if (back) return turn('嗯，你想拿回自己的' + noun + '。','listen','back');
+        if (reflect && (ask || back)) return turn(reflect + '我听到了。','listen',need);
+        if (/不还|不给/.test(s)) return turn('嗯，' + noun + '还没回到你手里。','listen','back');
         return null;
       }
+      if (/(?:他|她|对方|同学)(?:就是|还是|偏偏|如果|要是)?(?:不还|不给|不听|不答应|说不|不肯|不同意)|要是不还|如果不还/.test(s)) {
+        if (!/不还|不给/.test(s)) return turn('不用一直争下去。可以请老师陪你一起说。');
+        return turn('可以先走开，不用争抢。找老师时可以说：“我的' + noun + '还没拿回来，能帮我一起问问吗？”');
+      }
+      if (/我不敢|说不出口|有点害怕|怕他|怕她|我害怕/.test(s)) return turn('不用自己去说。可以请信任的大人陪你，或者先把想说的话写下来。');
+      if (state.stage === 'hope') {
+        if (/老师|大人|家人/.test(s)) return turn('可以先说：“我想说说' + noun + '的事，请你陪我一起想办法。”');
+        return turn(phrase ? '可以试试：“' + phrase + '”你也可以用自己的说法。' : '你可以自己选，先说一句话，或者先给自己一点时间。');
+      }
+      if (!chat) return turn('这是你自己选的办法。想换个做法也可以。');
       const yes = /^(?:嗯嗯?|好呀?|可以|想|要|试试|好啊|你说吧|行|来吧|不知道怎么说)$/.test(s);
-      const need = decline ? 'decline' : ask ? 'ask' : back ? 'back' : start ? '' : previous.need;
       if (step === 'try' && !practice && /请|我还在用|下次|先问|还我|还给我|我不想借/.test(s) && !/不是|其实|我想要|不对|我想改/.test(s)) {
         return turn('这句话把你的意思说出来了。可以先在这里练，想不想当面说由你决定。');
       }
-      if (need && (practice || (step === 'offer' && yes))) {
-        const phrase = need === 'decline' ? '这次我不想借。' : need === 'ask' ? '下次用我的' + noun + '，请先问我。' : '请把我的' + noun + '还给我。';
-        return turn('可以试试：“' + phrase + '”换成你自己的话，你会怎么说？', 'try',need);
-      }
-      if (decline) return turn('这次你不想借。自己的东西，你可以说不。想练练怎么说吗？','offer','decline');
-      if (ask || back) {
-        const reflect = ask ? '你希望别人用你的' + noun + '前，先问问你。' : '你现在想拿回自己的' + noun + '。';
-        return turn(reflect + '想一起练一句吗？', 'offer',need);
-      }
-      if (start && !practice) return turn('说到你的' + noun + '，你最想让我听懂的是哪一点？', 'clarify','');
-      if (practice || (step === 'clarify' && /不知道|说不清|想不到/.test(s))) {
-        return turn('是想先拿回' + noun + '，还是希望别人先问你？也可以是别的。','choose','');
-      }
+      if (phrase && (practice || (step === 'offer' && yes))) return turn('可以试试：“' + phrase + '”换成你自己的话，你会怎么说？','try',need);
+      if (reflect && (decline || both || ask || back)) return turn(reflect + '想一起练一句吗？','offer',need);
+      if (item && !practice) return turn('说到你的' + noun + '，你最想让我听懂的是哪一点？','clarify','');
+      if (practice || (step === 'clarify' && /不知道|说不清|想不到/.test(s))) return turn('是想先拿回' + noun + '，还是希望别人先问你？也可以是别的。','choose','');
       return null;
     }
     function localCompanionReply(message) {
@@ -4549,7 +4581,7 @@ function reply(raw){
       }
       const chat = state.stage === 'chat';
       const turn = repairTurn(message) || playTurn(message) ||
-        (chat && belongingsTurn(message, state.practice?.kind === 'belongings' ? state.practice : null));
+        belongingsTurn(message);
       state.practice = chat && turn ? turn.next : null;
       if (turn) return finish(turn.line, '诺诺已在本机回应你。');
       status.textContent = '诺诺正在想怎么回应你…';

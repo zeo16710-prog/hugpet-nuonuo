@@ -274,6 +274,68 @@ test('the response stays short, includes complete quotes and does not repeat the
   assert.ok(line.split('。').length<=4);
 });
 
+test('the same item dispute follows the chosen guided path without adding advice to listening', async () => {
+  for (const deviceOnly of [true,false]) {
+    let calls = 0;
+    const chat = dialog({fetch:async () => {calls++; throw Error('offline');}});
+    Object.assign(chat.state,{deviceOnly,stage:'event',happened:'同桌拿走了我的彩笔'});
+    const start = await chat.send(chat.state.happened);
+    assert.match(start, /彩笔/);
+    assert.doesNotMatch(start, /？|应该|生气|他故意/);
+    chat.state.stage = 'detail';
+    const line = await chat.send('我可以借给他，但他没问我');
+    assert.match(line, /问/);
+    assert.doesNotMatch(line, /练|试试|？|先去找|你可以/);
+    chat.rewindDialogue('choice');
+    chat.state.stage = 'hope';
+    const idea = await chat.send('我希望他下次先问我');
+    assert.match(idea, /彩笔.*先问我/);
+    assert.doesNotMatch(idea, /拿回来|还给我|？/);
+    chat.state.stage = 'next';
+    assert.doesNotMatch(await chat.send('我想等课间再跟他说'), /？|应该|先练/);
+    assert.equal(calls,0);
+    assert.equal(chat.state.practice,null);
+  }
+});
+
+test('a child can want both outcomes or correct which item was taken', async () => {
+  const chat = dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  await chat.send('他拿了我的彩笔');
+  assert.match(await chat.send('说错了，不是彩笔，是橡皮'), /橡皮/);
+  assert.match(await chat.send('我也不知道'), /橡皮.*先问/);
+  assert.match(await chat.send('两个都想'), /拿回.*先问/);
+  const example = await chat.send('嗯');
+  assert.match(example, /橡皮还给我.*先问我/);
+  assert.doesNotMatch(example,/彩笔/);
+  await chat.send('他抢了我的贴纸');
+  const correction = await chat.send('不是要他还给我，我是想让他先问我');
+  assert.match(correction,/先问/);
+  assert.doesNotMatch(correction,/拿回/);
+  assert.match(await chat.send('他已经还给我了'), /拿回来了/);
+  await chat.send('同桌拿走了我的笔袋');
+  assert.match(await chat.send('我想把笔袋拿回来'), /拿回自己的笔袋/);
+  assert.match(await chat.send('好'), /请把我的笔袋还给我/);
+});
+
+test('repeated taking across turns prompts adult help, but a new topic and a returned item do not', async () => {
+  const chat=dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  await chat.send('他抢了我的积木');
+  assert.match(await chat.send('他每天都这样'), /老师/);
+  await chat.send('同学拿走了我的橡皮');
+  await chat.send('他已经还给我了');
+  assert.doesNotMatch(await chat.send('每天都这样'), /老师/);
+  Object.assign(chat.state,{stage:'detail',happened:'有人藏了我的书包'});
+  assert.match(await chat.send('已经好几次了'), /大人/);
+  chat.state.happened='今天我跟朋友一起看书';
+  assert.doesNotMatch(await chat.send('我们每天都这样'),/大人/);
+  chat.state.happened='他拿了我的彩笔';
+  chat.state.stage='hope';
+  assert.doesNotMatch(await chat.send('我已经拿回来了'), /还给我|练一句/);
+  assert.match(await chat.send('我不想借给他'), /这次我不想借/);
+});
+
 test('spoken negation, corrections and resolutions do not trigger the opposite emotion', () => {
   const reply = dialog().localCompanionReply;
   for (const text of ['我不喜欢这样', '我没赢', '我不太开心', '我没被表扬']) {
