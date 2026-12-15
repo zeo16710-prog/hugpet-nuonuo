@@ -4002,9 +4002,38 @@ function reply(raw){
       flow.remove();
     }
     function localAIEnabled() {
+      if (localAI.enabledThisPage) return true;
       try { return localStorage.getItem('hugpet.local-ai.enabled') === 'true'; } catch { return false; }
     }
+    const replyModeKey = 'hugpet.dialogue.device-only.v1';
+    function readReplyMode() {
+      if (typeof localAI.pageMode === 'boolean') return localAI.pageMode;
+      try {
+        const saved = localStorage.getItem(replyModeKey);
+        return saved === null ? localAIEnabled() : saved !== 'false';
+      } catch { return true; }
+    }
+    state.deviceOnly = readReplyMode();
+    function setReplyMode(value) {
+      state.deviceOnly = value;
+      try {
+        localStorage.setItem(replyModeKey, String(value));
+        delete localAI.pageMode;
+      } catch { localAI.pageMode = value; }
+      showReplyMode();
+    }
+    function showReplyMode() {
+      const box = flow.querySelector('.reply-mode input');
+      if (!box) return;
+      box.checked = state.deviceOnly;
+      const help = state.deviceOnly
+        ? '不向云端对话服务发送文字或小结。没有模型也能用简短回应。'
+        : '云端会收到对话文字和最多 3 份过往小结。本机模式保存的小结除外。';
+      flow.querySelector('.reply-mode small').textContent = help +
+        (typeof localAI.pageMode === 'boolean' ? ' 设置只在本页有效。' : '');
+    }
     function setLocalAIEnabled(value) {
+      localAI.enabledThisPage = value;
       try { localStorage.setItem('hugpet.local-ai.enabled', value ? 'true' : 'false'); } catch {}
     }
     function setLocalAIProfile(profile) {
@@ -4024,8 +4053,10 @@ function reply(raw){
       if (localAI.ready) return Promise.resolve(localAI.profile === profile);
       if (localAI.loading && localAI.initPromise) return localAI.initPromise;
       if (!localAI.worker) {
-        localAI.worker = new Worker('./nono-local-model.worker.js?v=nono-brain-2', { type: 'module' });
-        localAI.worker.onmessage = event => {
+        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-2', { type: 'module' });
+        localAI.worker = worker;
+        worker.onmessage = event => {
+          if (worker !== localAI.worker) return;
           const data = event.data || {};
           if (data.type === 'progress') {
             const progress = Number.isFinite(data.percent) ? ` ${data.percent}%` : '';
@@ -4033,7 +4064,7 @@ function reply(raw){
           } else if (data.type === 'ready') {
             localAI.ready = true; localAI.loading = false; localAI.failed = false;
             localAI.profile = data.profile || profile; localAI.model = data.model || '';
-            updateLocalAIStatus(`准备好了：诺诺会优先用${localAI.profile === 'enhanced' ? '电脑增强模型' : '本机模型'}回应你。`, true);
+            updateLocalAIStatus('模型已就绪，可在本机生成回复。', true);
             localAI.pending.get('init')?.resolve(true); localAI.pending.delete('init'); localAI.initPromise = null;
           } else if (data.type === 'reply' || data.type === 'error') {
             if (data.type === 'error' && !data.id) {
@@ -4049,8 +4080,11 @@ function reply(raw){
             data.type === 'reply' ? pending.resolve(data.reply) : pending.reject(new Error(data.message || 'local_model_error'));
           }
         };
-        localAI.worker.onerror = () => {
-          localAI.loading = false; localAI.failed = true; localAI.initPromise = null;
+        worker.onerror = () => {
+          if (worker !== localAI.worker) return;
+          localAI.worker = null;
+          worker.terminate();
+          localAI.ready = false; localAI.loading = false; localAI.failed = true; localAI.initPromise = null;
           updateLocalAIStatus('这台设备暂时带不动本机模型，仍会使用轻量本机回应。');
           localAI.pending.forEach(item => item.reject(new Error('local_model_worker_error'))); localAI.pending.clear();
         };
@@ -4060,7 +4094,8 @@ function reply(raw){
       updateLocalAIStatus(`正在连接${profile === 'enhanced' ? '电脑增强模型' : '轻量模型'}…`);
       localAI.initPromise = new Promise((resolve, reject) => {
         localAI.pending.set('init', { resolve, reject });
-        localAI.worker.postMessage({ type: 'init', profile });
+        try { localAI.worker.postMessage({ type: 'init', profile }); }
+        catch { localAI.worker.onerror(); }
       });
       return localAI.initPromise;
     }
@@ -4073,7 +4108,9 @@ function reply(raw){
           resolve: value => { clearTimeout(timeout); resolve(value); },
           reject: () => { clearTimeout(timeout); resolve(''); }
         });
-        localAI.worker.postMessage({ type: 'chat', id, message, history: state.cloudHistory.slice(-8), memory: state.longMemory.slice(-4), profile: localAI.profile || savedLocalProfile(), stage: state.stage });
+        try {
+          localAI.worker.postMessage({ type: 'chat', id, message, history: state.cloudHistory.slice(-8), memory: state.longMemory.slice(-4), profile: localAI.profile || savedLocalProfile(), stage: state.stage });
+        } catch { localAI.worker.onerror(); }
       });
     }
     function safeModelReply(reply) {
@@ -4086,20 +4123,31 @@ function reply(raw){
     }
     function renderIntro() {
       const recommended = recommendedLocalProfile(), modelLabel = recommended === 'enhanced' ? '电脑增强版（约 1.8 GB）' : '手机轻量版（数百 MB）';
-      const localModel = canRunLocalAI() ? `<section class="local-model-card" data-ready="${localAI.ready}"><strong>免费本机智能模型（可选）</strong><p>已按设备推荐：${modelLabel}。只在你点击后下载；建议 Wi‑Fi，对话文字不离开设备。</p><button class="local-model-enable" type="button">${localAI.ready ? '本机智能模型已准备好' : localAI.loading ? '正在准备，请保持页面打开…' : '启用推荐的本机模型'}</button><span class="local-model-status" aria-live="polite">${escapeText(localAI.status || '不启用也能正常使用云端和轻量本机回应。')}</span></section>` : '';
-      const memoryNote = state.longMemory.length ? `<p class="listening-memory-note">诺诺记得你确认留下的 ${state.longMemory.length} 次对话；只有话题相关时才会自然接着说。</p>` : '';
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet listening-intro"><header><span></span><div><small>和诺诺说说</small><strong>你说，我先听</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-intro-chat"><p class="pet-bubble">从刚刚发生的事说起。</p><p class="child-bubble">说完后，可以继续说，或一起想办法。</p></div>${memoryNote}<button class="listening-start" type="button">开始说给诺诺听</button>${localModel}<button class="listening-quiet-exit" type="button">今天只想安静待着</button><p class="listening-privacy">云端优先；云端不可用时会尝试本机智能模型，再自动使用轻量本机回应。长期记忆只来自你确认保存的内容。</p></div>`;
+      const localModel = canRunLocalAI() ? `<section class="local-model-card" data-ready="${localAI.ready}"><strong>免费本机智能模型（可选）</strong><p>已按设备推荐：${modelLabel}。首次启用需下载，建议使用 Wi‑Fi。</p><button class="local-model-enable" type="button">${localAI.ready ? '本机智能模型已准备好' : localAI.loading ? '正在准备，请保持页面打开…' : '启用推荐的本机模型'}</button><span class="local-model-status" aria-live="polite">${escapeText(localAI.status || '只想用简短本机回应时，无需下载。')}</span></section>` : '';
+      const memoryNote = state.longMemory.length ? `<p class="listening-memory-note">本机有 ${state.longMemory.length} 份你确认过的对话记忆。</p>` : '';
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet listening-intro"><header><span></span><div><small>和诺诺说说</small><strong>你说，我先听</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-intro-chat"><p class="pet-bubble">从刚刚发生的事说起。</p><p class="child-bubble">说完后，可以继续说，或一起想办法。</p></div>${memoryNote}<button class="listening-start" type="button">开始说给诺诺听</button><label class="reply-mode"><input type="checkbox" aria-label="只在本机生成回复" aria-describedby="reply-mode-help"><span><strong>只在本机生成回复</strong><small id="reply-mode-help" aria-live="polite"></small></span></label>${localModel}<button class="listening-quiet-exit" type="button">今天只想安静待着</button><p class="listening-privacy">语音识别和朗读可能使用联网服务。只有你确认的小结才会留下。</p></div>`;
       flow.querySelector('.listening-close').onclick = close;
       flow.querySelector('.listening-quiet-exit').onclick = close;
+      showReplyMode();
+      flow.querySelector('.reply-mode input').onchange = event => {
+        setReplyMode(event.target.checked);
+        resumeApprovedModel();
+      };
       flow.querySelector('.listening-start').onclick = () => renderPrompt('event');
       const localButton = flow.querySelector('.local-model-enable');
       if (localButton) localButton.onclick = async () => {
         const profile = recommendedLocalProfile();
+        setReplyMode(true);
         setLocalAIEnabled(true);
         setLocalAIProfile(profile);
         try { await ensureLocalAI(profile); } catch { updateLocalAIStatus('这台设备暂时无法启用，仍会使用轻量本机回应。'); }
       };
-      if (localAIEnabled() && canRunLocalAI() && !localAI.ready && !localAI.loading) ensureLocalAI(savedLocalProfile()).catch(() => {});
+      function resumeApprovedModel() {
+        if (!state.deviceOnly || !localAIEnabled() || !canRunLocalAI() || localAI.ready || localAI.loading || localAI.failed) return;
+        try { ensureLocalAI(savedLocalProfile()).catch(() => {}); }
+        catch { updateLocalAIStatus('模型暂时不可用，仍可使用简短本机回应。'); }
+      }
+      resumeApprovedModel();
       setTimeout(() => flow.querySelector('.listening-start')?.focus(), 0);
     }
     function speakListeningLine(text) {
@@ -4187,11 +4235,14 @@ function reply(raw){
       if (urgent) return finish(localCompanionReply(message), '诺诺先陪你找可信任的大人。');
       if (wantsPause(message)) return finish('好，我们就停在这里。想安静一会儿也可以。', '可以随时停下来。');
       status.textContent = '诺诺正在想怎么回应你…';
-      const triedLocal = localAIEnabled() && localAI.ready;
-      if (triedLocal) {
-        const localReply = safeModelReply(await askLocalAI(message));
+      if (state.deviceOnly) {
+        let localReply = '';
+        if (localAIEnabled() && localAI.ready) {
+          try { localReply = safeModelReply(await askLocalAI(message)); } catch {}
+        }
         if (!flow.isConnected) return '';
-        if (localReply) return finish(localReply, '诺诺听到了。');
+        return finish(localReply || localCompanionReply(message),
+          localReply ? '本机模型已回应。' : '诺诺已在本机回应你。');
       }
       const endpoint = location.hostname.endsWith('.chatgpt.site')
         ? '/api/hugpet-chat'
@@ -4200,7 +4251,7 @@ function reply(raw){
       activeChat = controller;
       const timeout = setTimeout(() => controller.abort(), 8500);
       try {
-        const remembered = state.longMemory.slice(-3).map(item => item.summary).filter(Boolean).join('；').slice(0, 280);
+        const remembered = state.longMemory.slice(-3).filter(item => item && !item.deviceOnly).map(item => item.summary).filter(Boolean).join('；').slice(0, 280);
         const requestHistory = [...(remembered ? [{ role: 'user', content: `我以前主动确认留下过这些记录，仅在与现在有关时再提：${remembered}` }] : []), ...state.cloudHistory.slice(-6)];
         const response = await fetch(endpoint, {
           method: 'POST',
@@ -4215,7 +4266,7 @@ function reply(raw){
         return finish(reply, '诺诺听到了。');
       } catch {
         if (!flow.isConnected) return '';
-        const modelReply = triedLocal ? '' : safeModelReply(await askLocalAI(message));
+        const modelReply = safeModelReply(await askLocalAI(message));
         return finish(modelReply || localCompanionReply(message), modelReply
           ? '云端暂时没连上，诺诺正在用本机智能模型回应。'
           : '云端暂时没连上，诺诺已在本机回应你。');
@@ -4499,7 +4550,7 @@ function reply(raw){
         ? `${row('发生的事', state.happened)}${row('希望怎样', state.hoped)}${row('想先试试', state.nextStep)}`
         : `${row('发生的事', state.happened)}${row('还想说的', state.detail)}`;
       const resultReply = state.cloudReply || '我只把你说的整理在这里。你看看是不是你的意思。';
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="回到上一步">‹</button><div><small>${state.mode === 'plan' ? '一起想过了' : '诺诺听完了'}</small><strong>这是你刚刚说的</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="summary-scroll" tabindex="0" role="region" aria-label="核对小结"><div class="listening-chat-result"><p class="pet-bubble">${escapeText(resultReply)}</p><button class="listening-replay" type="button">再听一遍</button></div><div class="listening-result">${fields}</div></div><p class="listening-local-state"></p><p class="listening-privacy">诺诺下次聊天可以参考已保存的小结。使用云端回应时，相关文字会发给对话服务。</p><div class="listening-footer"><button class="listening-edit">回去改一改</button><button class="listening-save">确认并留在本机</button></div></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="回到上一步">‹</button><div><small>${state.mode === 'plan' ? '一起想过了' : '诺诺听完了'}</small><strong>这是你刚刚说的</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="summary-scroll" tabindex="0" role="region" aria-label="核对小结"><div class="listening-chat-result"><p class="pet-bubble">${escapeText(resultReply)}</p><button class="listening-replay" type="button">再听一遍</button></div><div class="listening-result">${fields}</div></div><p class="listening-local-state"></p><p class="listening-privacy">${state.deviceOnly ? '这份小结仅供本机回看和本机模型参考，以后也不会发送给云端对话服务。' : '诺诺下次聊天可以参考已保存的小结。使用云端回应时，相关文字会发给对话服务。'}</p><div class="listening-footer"><button class="listening-edit">回去改一改</button><button class="listening-save">确认并留在本机</button></div></div>`;
       flow.querySelector('.listening-close').onclick = close;
       const notice = flow.querySelector('.listening-local-state');
       notice.setAttribute('role','status');
@@ -4526,7 +4577,7 @@ function reply(raw){
           return;
         }
         const lines = [['发生过',saved.happened],['还想说',saved.detail],['希望',saved.hoped],['准备',saved.nextStep]];
-        const memory = {id:saved.id, time:saved.savedAt, summary:lines.filter(([,value])=>value).map(([key,value])=>key+'：'+value).join('；')};
+        const memory = {id:saved.id, time:saved.savedAt, deviceOnly:state.deviceOnly, summary:lines.filter(([,value])=>value).map(([key,value])=>key+'：'+value).join('；')};
         state.longMemory = [...state.longMemory.filter(item => item.id !== memory.id), memory].slice(-8);
         const remembered = saveDialogueMemory(state.longMemory);
         const sample = { id: saved?.id, eventType: 'reflection', kind: 'reflection', action: state.mode === 'plan' ? '一起想办法' : '先听我说', text: state.happened, reaction: state.mode === 'plan' ? state.nextStep : state.detail, time: Date.now(), confidence: 1, modelVersion: 'guided-reflection-v3', responseVersion: 'v82' };
@@ -4545,7 +4596,7 @@ function reply(raw){
       const response = stage === 'next' && state.hoped ? state.cloudReply : '';
       const bridge = response ? `<p class="pet-bubble">${escapeText(response)}</p>` : '';
       const line = /[？?]/.test(response) ? '' : prompt.line;
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}${line ? `<p class="pet-bubble">${line}</p>` : ''}</div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>${voiceHint()}</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘（可点麦克风听写）</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">稳定录音只用于把声音变成文字，不会保存原始录音；是否留下文字足迹仍由你确认。</p></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet"><header><button class="listening-back" aria-label="返回">‹</button><div><small>${prompt.label}</small><strong>${prompt.title}</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-progress" aria-hidden="true"><i style="width:${prompt.progress}%"></i></div><div class="listening-conversation">${previous}${bridge}${line ? `<p class="pet-bubble">${line}</p>` : ''}</div><button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>${voiceHint()}</small></button><p class="listening-status" aria-live="polite"></p><div class="listening-suggestions"><span>如果一时不知道怎么说，可以先点一个开头</span><div class="listening-options"></div></div><button class="listening-keyboard-toggle" type="button">改用键盘（可点麦克风听写）</button><label class="listening-input" hidden><textarea rows="2" maxlength="160" placeholder="在这里输入">${escapeText(state[prompt.key])}</textarea><button type="button" aria-label="发送文字">发送</button></label><button class="listening-skip" type="button">这句先不说</button><p class="listening-privacy">${state.deviceOnly ? '本机生成回复。' : ''}开麦可能把声音发给语音服务转成文字。此页面不会保存原始录音。</p></div>`;
       const input = flow.querySelector('textarea');
       const status = flow.querySelector('.listening-status');
       const advance = async value => {
@@ -4924,6 +4975,11 @@ function reply(raw){
 .listening-intro-chat{gap:8px!important;margin:12px 0!important}
 .listening-intro-chat p{padding:10px 12px!important;font-size:12px!important;line-height:1.45!important}
 .listening-intro .listening-start{min-height:48px!important}
+.listening-intro .reply-mode{display:flex;align-items:flex-start;gap:10px;margin:10px 0 0;padding:11px 12px;border-radius:16px;background:#f5eef5;text-align:left;color:#57465d;cursor:pointer}
+.listening-intro .reply-mode input{flex:none;width:20px;height:20px;accent-color:#705886;margin:0}
+.listening-intro .reply-mode strong{display:block;font-size:13px;line-height:20px}
+.listening-intro .reply-mode small{display:block;margin-top:3px;font-size:12px;line-height:1.5;color:#6a586c}
+.listening-intro .reply-mode:focus-within{outline:2px solid #8968ab;outline-offset:1px}
 .neutral-screen .screen-content{scroll-padding-bottom:126px}
 .home-pet-stage:has(.fur-portrait[data-interaction=rotate]),
 .original-stage:has(.fur-portrait[data-interaction=rotate]){animation:none!important;transform:none!important}

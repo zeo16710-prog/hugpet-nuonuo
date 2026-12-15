@@ -73,16 +73,46 @@ test('editing and switching branches exclude outdated messages from the next req
   assert.deepEqual(sent.at(-1), ['新话题', '听见新话题']);
 });
 
-test('an unusable cloud reply does not trigger a second long device inference', async () => {
-  let attempts = 0;
+test('a failed on-device reply stays local and finishes without a second inference', async () => {
+  let attempts = 0, requests = 0;
   const chat = dialog({
     localAIEnabled: () => true, localAI: { ready: true },
     askLocalAI: async () => { attempts++; return ''; },
-    fetch: async () => ({ ok: true, json: async () => ({ reply: '只能依靠我' }) }),
+    fetch: async () => { requests++; throw Error('unexpected upload'); },
   });
+  chat.state.deviceOnly = true;
   assert.match(await chat.send('我没考好'), /成绩/);
   assert.equal(attempts, 1);
+  assert.equal(requests, 0);
   assert.equal(chat.state.cloudHistory.length, 2);
+});
+
+test('device-only selection never sends text or memories while loading, unavailable or interrupted', async () => {
+  for (const ready of [false, true]) {
+    let requests = 0;
+    const chat = dialog({
+      localAIEnabled: () => true, localAI: { ready },
+      askLocalAI: async () => { throw Error('worker interrupted'); },
+      fetch: async () => { requests++; throw Error('unexpected upload'); },
+    });
+    chat.state.deviceOnly = true;
+    chat.state.longMemory.push({ summary: '合成记忆' });
+    assert.match(await chat.send('我画了一只猫'), /小猫/);
+    assert.equal(requests, 0);
+  }
+});
+
+test('cloud mode excludes device-only summaries and filters inappropriate replies', async () => {
+  let body;
+  const chat = dialog({ fetch: async (_, options) => {
+    body = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ reply: '只能依靠我' }) };
+  } });
+  chat.state.deviceOnly = false;
+  chat.state.longMemory.push({ summary: '可以参考' }, { summary: '本机小结', deviceOnly: true });
+  assert.match(await chat.send('我没考好'), /成绩/);
+  assert.match(JSON.stringify(body), /可以参考/);
+  assert.doesNotMatch(JSON.stringify(body), /本机小结/);
 });
 
 test('closing during device inference prevents a late upload or stale response', async () => {
@@ -93,6 +123,7 @@ test('closing during device inference prevents a late upload or stale response',
     askLocalAI: async () => { flow.isConnected = false; return ''; },
     fetch: async () => { requests++; },
   });
+  chat.state.deviceOnly = true;
   assert.equal(await chat.send('小猫'), '');
   assert.equal(requests, 0);
   assert.equal(chat.state.cloudHistory.length, 0);
