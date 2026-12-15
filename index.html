@@ -618,7 +618,7 @@ window.callNonoFromHome = function(button, sound, caption) {
   if(side)setTimeout(answer,240);
   else answer();
 };
-;function qSpeech(e){return e===`heart`?`呀！`:e===`star`?`叮～`:e===`head`?`嗯？`:e===`arm-left`||e===`arm-right`?`唔？`:e===`back`?`嘿嘿。`:e===`brush-soft`?`嗯……`:e===`brush-deep`||e===`soothe`?`呼……`:e===`brush-playful`||e===`pat-rhythm`?`呀呀。`:e===`brush-arm`?`唔。`:e===`brush-pom`?`啵。`:e===`hold`?`嗯。`:e===`hug`?`唔……`:e===`grip`?`呀？`:e===`grip-firm`?`轻轻。`:e===`rapid-pat`?`慢慢。`:e===`heavy-pat`||e===`press-firm`?`呀。`:`我在。`}function qGuide(e){return e===`heart`?`爱心亮了一下，它又悄悄看向另一边。`:e===`star`?`星光藏回去了，眼睛还在跟着你。`:e===`head`?`我抬眼看着你，等你的下一下。`:e===`arm-left`||e===`arm-right`||e===`brush-arm`?`手停下来时，我会再抬眼找你。`:e===`back`||e===`brush-soft`||e===`brush-deep`||e===`soothe`||e===`brush-pom`?`不用照着做，想摸哪里都可以。`:e===`hold`||e===`hug`?`就这样待一会儿也很好。`:e===`grip-firm`||e===`rapid-pat`||e===`heavy-pat`||e===`press-firm`?`轻一点就好，我会告诉你。`:`我会跟着你的手回应。`}function Gy(e){let[t,n]=(0,b.useState)(``),r=(0,b.useRef)(0),i=(0,b.useRef)(0),a=(0,b.useRef)(null),voiceAt=(0,b.useRef)(0),voiceKind=(0,b.useRef)(``);(0,b.useEffect)(()=>()=>{clearTimeout(r.current),a.current?.close(),window.speechSynthesis?.cancel()},[]);function o(t,strokeAge=0,quietTap=false){clearTimeout(r.current),n(t),r.current=window.setTimeout(()=>n(``),t===`star`?760:t===`soothe`?2400:t===`rapid-pat`?2100:t===`heavy-pat`?1800:t===`pat-rhythm`?1200:t.startsWith(`grip`)?1900:t===`press-firm`?1700:1400);if(e&&!quietTap&&(!t.startsWith(`brush`)||strokeAge>=800||t!==voiceKind.current||performance.now()-voiceAt.current>1500)){voiceAt.current=performance.now(),voiceKind.current=t;if(window.nonoSpeak(t,undefined,undefined,strokeAge)){/* local response */}else{let src=window.__hugpetVoicePack?.[t]||window.__hugpetVoicePack?.default;if(src){window.speechSynthesis?.cancel();window.__hugpetAudio?.pause();let e=new Audio(src);e.volume=.88,window.__hugpetAudio=e,e.play().catch(()=>{})}else if(window.speechSynthesis){window.speechSynthesis.cancel();let e=new SpeechSynthesisUtterance(qSpeech(t));window.hugpetTune(e),window.speechSynthesis.speak(e)}}}if(e&&!window.__hugpetVoicePack&&window.AudioContext&&(performance.now()-i.current>380||!t.startsWith(`brush`))){i.current=performance.now();let e=a.current??=new AudioContext;e.resume().catch(()=>{});let[n,r]={heart:[392,523],star:[587,784],head:[440,494],"arm-left":[330,392],"arm-right":[392,330],back:[262,330],"brush-soft":[294,330],"brush-deep":[220,294],"brush-playful":[440,587],"brush-arm":[330,440],"brush-pom":[494,659],soothe:[196,247],"press-firm":[247,196],grip:[294,247],"grip-firm":[220,174],"pat-rhythm":[392,494,587],"rapid-pat":[247,220,196],"heavy-pat":[220,174],hold:[247,294],hug:[294,349]}[t]??[330,392];for(let[i,a]of[n,r].entries()){let n=e.currentTime+i*(t.startsWith(`brush`)?.09:.13),r=e.createOscillator(),o=e.createGain();r.type=i?`triangle`:`sine`,r.frequency.setValueAtTime(a,n),r.frequency.exponentialRampToValueAtTime(a*.94,n+.23),o.gain.setValueAtTime(1e-4,n),o.gain.exponentialRampToValueAtTime(i?.012:.023,n+.035),o.gain.exponentialRampToValueAtTime(1e-4,n+.3),r.connect(o).connect(e.destination),r.start(n),r.stop(n+.31)}}}return{gesture:t,speech:qSpeech(t),signal:t===`heart`?`桃色绒球 · 轻碰 · 亲近回应`:t===`star`?`紫色绒球 · 轻碰 · 星光回应`:t===`head`?`头顶 · 轻碰 · 抬眼确认`:t.startsWith(`arm-`)?`手臂 · 轻碰 · 转向靠近`:t===`back`?`后背 · 轻碰 · 放缓动作`:t===`brush-soft`?`全身触觉 · 慢速顺毛 · 放松`:t===`brush-deep`?`全身触觉 · 持续顺毛 · 深度放松`:t===`soothe`?`全身触觉 · 长时顺毛 · 安定呼吸`:t===`press-firm`?`全身触觉 · 较用力按压 · 身体收紧`:t===`pat-rhythm`?`全身触觉 · 节奏轻拍 · 活跃回应`:t===`rapid-pat`?`全身触觉 · 连续急拍 · 暂停提示`:t===`heavy-pat`?`全身触觉 · 较重单拍 · 看向手部`:t===`grip`?`局部触觉 · 轻柔抓握 · 转向手部`:t===`grip-firm`?`局部触觉 · 较用力抓握 · 温和提醒`:t===`brush-playful`?`全身触觉 · 快速抚摸 · 活跃追随`:t===`brush-arm`?`手臂 · 连续抚摸 · 侧身依偎`:t===`brush-pom`?`绒球 · 连续抚摸 · 眼内亮光`:t===`hold`?`全身触觉 · 手掌停留 · 安静陪伴`:t===`hug`?`双手触觉 · 轻柔拥抱 · 身体收拢`:`全身触觉 · 等待触摸 · 实时识别`,caption:t===`heart`?`桃色绒球亮起爱心，眼睛仍然睁着。`:t===`star`?`紫色绒球被碰到，眼里闪了一下星光。`:t===`head`?`轻碰头顶，我抬眼看过来。`:t.startsWith(`arm-`)?`我朝被触碰的手臂那侧看去。`:t===`back`?`后背被轻碰，我放缓了动作。`:t===`brush-soft`?`顺着毛慢慢摸，我渐渐放松。`:t===`brush-deep`?`你慢慢顺毛，我安静下来；停手后再看看你。`:t===`soothe`?`你一直轻轻顺毛，我的呼吸慢下来；停手后再抬眼看看你。`:t===`press-firm`?`我感觉到力度变大了，先看向你的手，再轻轻收紧身体。`:t===`pat-rhythm`?`我跟上了轻拍的节奏，眼神和身体一起回应你。`:t===`rapid-pat`?`触碰变得很快，我先停一下、看看你的手，我们慢一点。`:t===`heavy-pat`?`我感觉到这一下比较重，先停住并看向你的手。`:t===`grip`?`你轻轻抓住了这里，我会看向你的手，稳定地待着。`:t===`grip-firm`?`我感觉到抓握比较用力，会轻声提醒把手放松一点。`:t===`brush-playful`?`手动得快，我跟着你的节奏抬了抬身。`:t===`brush-arm`?`沿着手臂摸，我向这一侧轻轻靠近。`:t===`brush-pom`?`绒球被顺过，眼里跟着亮了一下。`:t===`hold`?`你的手停在这里，我也安静待一会儿。`:t===`hug`?`两只手抱住我，我也轻轻收拢，和你待一会儿。`:`我在这里。`,respond:o}}function Ky({onBack:e,onReflect:t,onSample:n,homeCaption:r,sound:i,onSoundToggle:a,cuddle:o=!1}){let{gesture:s,caption:c,signal:d,speech:q,respond:l}=Gy(i);(0,b.useEffect)(()=>{s&&r?.(q)},[s,c,r]);let u=(0,D.jsx)(Ry,{views:By,eyes:Vy,onResponse:l,onSample:n,home:!!r,response:s});return r?u:(0,D.jsxs)(`div`,{className:`app-screen touch-screen model-session`+(o?` cuddle-session`:``),children:[(0,D.jsxs)(`header`,{className:`mode-header`,children:[(0,D.jsx)(`button`,{className:`icon-button`,"aria-label":`返回`,onClick:e,children:(0,D.jsx)(Iv,{})}),(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`strong`,{children:o?`只抱抱`:`陪伴时光`}),(0,D.jsx)(`span`,{className:`sound-status`,children:i?`轻声回应`:`已静音`})]}),(0,D.jsx)(`button`,{className:`icon-button `+(i?`active`:``),"aria-label":i?`关闭回应声音`:`开启回应声音`,"aria-pressed":i,onClick:a,children:(0,D.jsx)(Xv,{})})]}),u,s&&(0,D.jsxs)(`div`,{className:`pet-speech-bubble `+([`arm-left`,`star`,`hold`,`soothe`,`grip`].includes(s)?`bubble-left`:`bubble-right`),role:`status`,"aria-live":`polite`,children:[(0,D.jsx)(Av,{}),(0,D.jsx)(`span`,{children:q})]}),(0,D.jsxs)(`section`,{className:`model-caption`,children:[(0,D.jsx)(`h2`,{"aria-live":`polite`,children:o?`先抱一会儿。`:s?qGuide(s):`摸摸我吧，我会看向你的手。`}),(0,D.jsx)(`div`,{className:`response-signal`,"aria-label":`实时触摸识别`,children:d.split(` · `).map((e,t)=>(0,D.jsx)(`span`,{children:e},t))}),(0,D.jsx)(`p`,{children:o?`把手轻轻放在我身上，想停就停。`:`慢慢摸、轻轻抱，停下来时我会抬眼找你。`}),(0,D.jsxs)(`button`,{className:`primary-action`,onClick:t,children:[(0,D.jsx)(Av,{}),o?`想说时再说`:`我想说说今天`]})]})]})}function qy(e,t){if(e===0)return{title:`想从哪里说起？`,prompt:`今天有没有一件事，想让我陪你想一想？不想说具体的事也可以。`,choices:[`和同学有点不开心`,`被老师提醒了`,`家里发生了一件事`,`我还不想说是什么`]};if(e===1)return{title:`现在是什么感觉？`,prompt:t[0]===`我还不想说是什么`?`不用告诉我发生了什么。现在更像下面哪一种感觉？`:`想到这件事，你现在更像下面哪一种感觉？`,choices:[`心里堵堵的`,`很生气，想躲开`,`有点害怕或委屈`,`我还说不清`]};if(e===2)return{title:`现在想要什么？`,prompt:t[1]===`我还说不清`?`说不清也没关系。现在想怎么待一会儿？`:`选好了。现在你想怎么待一会儿？`,choices:[`先抱一会儿，不急着说`,`让大人先听我说完`,`和大人一起想办法`,`今晚先休息，明天再说`]};let n=t[2],r=n===`先抱一会儿，不急着说`?[`先抱一会儿，准备好再说`,`请信任的大人陪我`,`今晚先休息`,`我还没决定，今天先到这里`]:n===`让大人先听我说完`?[`请大人先听完我的话`,`和大人约一个安静的时候`,`今天先不说，明天再说`,`我还没决定，今天先到这里`]:n===`和大人一起想办法`?[`和大人一起把事情讲清楚`,`明天先做一件小事`,`请信任的大人陪我`,`我还没决定，今天先到这里`]:[`今晚先休息`,`明天再想`,`需要时先停一下、慢慢呼吸`,`我还没决定，今天先到这里`];return{title:`接下来想怎么做？`,prompt:`可以先按自己的节奏来。接下来想选哪一件小事？`,choices:r}}function Jy({onBack:e,onDone:t,onSample:n,sound:r}){let[i,a]=(0,b.useState)(0),[o,s]=(0,b.useState)([]),{gesture:c,caption:l,respond:u}=Gy(r),d=qy(i,o),f=e=>{let n=[...o.slice(0,i),e];s(n),i===3?t({answers:n,finished:e!==`我还没决定，今天先到这里`}):a(i+1)};return(0,D.jsx)(gy,{className:`app-screen reflection-screen`,children:(0,D.jsxs)(`main`,{className:`screen-content`,"data-testid":`reflection-screen`,children:[(0,D.jsxs)(`header`,{className:`reflection-header`,children:[(0,D.jsx)(`button`,{className:`icon-button`,onClick:()=>i?a(i-1):e(),"aria-label":`返回`,children:(0,D.jsx)(Iv,{})}),(0,D.jsx)(`div`,{className:`progress-track`,children:(0,D.jsx)(`span`,{style:{width:`${(i+1)/4*100}%`}})}),(0,D.jsx)(`button`,{className:`text-button`,onClick:()=>t({answers:o,finished:!1}),children:`先到这里`})]}),(0,D.jsx)(`section`,{className:`reflection-robot`,"aria-label":`可以一边摸 HugPet，一边想想想说的话`,children:(0,D.jsx)(Ry,{views:By,eyes:Vy,home:!0,response:c,onResponse:u,onSample:n})}),(0,D.jsx)(`p`,{className:`reflection-touch-note`,"aria-live":`polite`,children:c?l:`我在这里。你可以先摸摸我，想好再选。`}),(0,D.jsxs)(`section`,{className:`reflection-copy`,children:[(0,D.jsxs)(`p`,{className:`eyebrow`,children:[`第 `,i+1,` 步 · 随时可以停`]}),(0,D.jsx)(`h1`,{children:d.title}),(0,D.jsx)(`p`,{children:d.prompt})]}),(0,D.jsx)(`div`,{className:`choice-list`,children:d.choices.map(e=>(0,D.jsxs)(`button`,{onClick:()=>f(e),children:[(0,D.jsx)(`span`,{children:e}),(0,D.jsx)(Iv,{className:`choice-arrow`})]},e))}),(0,D.jsxs)(`p`,{className:`privacy-note`,children:[(0,D.jsx)(Kv,{}),`这里只记下你选的内容；想停就停`]})]})})}var Yy={桃色绒球:`#e99a78`,紫色绒球:`#9a83ba`,头顶:`#d9896d`,左侧手臂:`#8f79ad`,右侧手臂:`#8f79ad`,后背:`#5f9c87`,胸腹:`#d5a65e`,双手拥抱:`#c58fa8`};function Xy({samples:e}){let t=e.slice(-12),[n,r]=(0,b.useState)(0),[i,a]=(0,b.useState)(null),o=i??t.length-1,s=t[o],c=Math.max(.3,...t.flatMap(e=>e.trace));return(0,D.jsxs)(`section`,{className:`touch-observation`,children:[(0,D.jsx)(`h2`,{children:`最近的小足迹`}),s?(0,D.jsxs)(D.Fragment,{children:[(0,D.jsx)(`p`,{children:`每一段都是你和 HugPet 刚刚发生的一件小事。选一段，它会再回应一次。`}),(0,D.jsx)(`div`,{style:{display:`flex`,overflowX:`auto`,padding:`8px 0`,gap:4},children:t.map((e,t)=>{let n=e.trace.length?e.trace:[0,0],i=n.map((e,t)=>(t+.5)/n.length*86+`,`+(49-42*e/c)).join(` `),l=e.path?.length>1?e.path.map(e=>e.pressure??.35):[e.pressure??.35,e.pressure??.35],f=l.map((e,t)=>(t+.5)/l.length*86+`,`+(49-42*Math.min(1,e))).join(` `);return(0,D.jsxs)(`button`,{"aria-pressed":t===o,onClick:()=>{a(t),r(e=>e+1)},style:{minWidth:104,background:t===o?`#ece4f2`:`#faf6f8`,borderRadius:12,padding:5,color:`#514056`},children:[(0,D.jsx)(`svg`,{viewBox:`0 0 86 54`,width:`80`,"aria-hidden":`true`,children:[(0,D.jsx)(`polyline`,{points:i,fill:`none`,stroke:Yy[e.zone],strokeWidth:`3`,strokeLinecap:`round`}),(0,D.jsx)(`polyline`,{points:f,fill:`none`,stroke:`#d77f68`,strokeWidth:`2.4`,strokeLinecap:`round`,strokeDasharray:`4 3`})]}),(0,D.jsxs)(`span`,{children:[t+1,` · `,e.zone]})]},t)})}),(0,D.jsx)(`div`,{className:`replay-stage`,children:(0,D.jsx)(Ry,{views:By,eyes:Vy,home:!0,response:``,replay:s,onResponse:()=>{},onSample:()=>{}},n)}),(0,D.jsx)(`button`,{className:`gentle-link`,onClick:()=>r(e=>e+1),children:`再看一遍`}),(0,D.jsxs)(`article`,{"aria-live":`polite`,children:[(0,D.jsxs)(`h3`,{children:[s.zone,` · `,s.duration<10?`轻点`:(s.duration/1e3).toFixed(2)+` 秒`]}),(0,D.jsxs)(`div`,{className:`replay-facts`,children:[(0,D.jsx)(`span`,{children:s.action??`轻碰`}),(0,D.jsx)(`span`,{children:`力度：`+(s.force??`未记录`)}),(0,D.jsx)(`span`,{children:s.duration<650?`短时`:s.duration<2200?`持续`:`长时`}),(0,D.jsx)(`span`,{children:s.kind===`soothe`?`安定回应`:s.kind===`grip-firm`||s.kind===`rapid-pat`||s.kind===`heavy-pat`?`温和边界回应`:s.kind===`pat-rhythm`?`节奏回应`:s.kind===`brush-playful`?`活跃回应`:s.kind.startsWith(`brush`)?`顺毛回应`:`即时回应`})]}),(0,D.jsx)(`p`,{children:s.reaction})]}),(0,D.jsx)(`p`,{children:`记录仅展示触摸动作与诺诺的反馈，不包含情绪判断。`})]}):(0,D.jsx)(`p`,{children:`完成互动后，这里会显示触摸部位、动作和诺诺的反馈。`})]})}function Zy({samples:e,reflection:t}){return(0,D.jsx)(gy,{className:`app-screen neutral-screen`,"data-v32-memories":`true`,children:(0,D.jsxs)(`main`,{className:`screen-content`,"data-testid":`memories-screen`,children:[(0,D.jsx)(Hy,{}),(0,D.jsxs)(`section`,{className:`page-title`,children:[(0,D.jsx)(`h1`,{children:`互动记录`}),(0,D.jsx)(`p`,{children:e.length?`本机共记录 ${e.length} 段触摸，涉及 ${new Set(e.map(e=>e.zone)).size} 个部位。`:`还没有足迹。第一次互动会从一次轻轻的触碰开始。`})]}),t?.finished&&(0,D.jsxs)(`section`,{className:`reflection-memory`,children:[(0,D.jsx)(`strong`,{children:`今天选择的下一步`}),(0,D.jsx)(`p`,{children:t.answers[3]}),(0,D.jsx)(`small`,{children:`由孩子主动选择，只保存在这台设备的离线文件里。`})]}),(0,D.jsx)(Xy,{samples:e}),(0,D.jsx)(`p`,{className:`privacy-note`,children:`触摸记录保存在本机，最多保留最近 24 段。`})]})})}function Qy({value:e,onChange:t}){return(0,D.jsx)(`button`,{className:e?`toggle on`:`toggle`,onClick:t,role:`switch`,"aria-checked":e,children:(0,D.jsx)(`span`,{})})}function VoiceShelf({compact=false}) {
+;function qSpeech(e){return e===`heart`?`呀！`:e===`star`?`叮～`:e===`head`?`嗯？`:e===`arm-left`||e===`arm-right`?`唔？`:e===`back`?`嘿嘿。`:e===`brush-soft`?`嗯……`:e===`brush-deep`||e===`soothe`?`呼……`:e===`brush-playful`||e===`pat-rhythm`?`呀呀。`:e===`brush-arm`?`唔。`:e===`brush-pom`?`啵。`:e===`hold`?`嗯。`:e===`hug`?`唔……`:e===`grip`?`呀？`:e===`grip-firm`?`轻轻。`:e===`rapid-pat`?`慢慢。`:e===`heavy-pat`||e===`press-firm`?`呀。`:`我在。`}function qGuide(e){return e===`heart`?`爱心亮了一下，它又悄悄看向另一边。`:e===`star`?`星光藏回去了，眼睛还在跟着你。`:e===`head`?`我抬眼看着你，等你的下一下。`:e===`arm-left`||e===`arm-right`||e===`brush-arm`?`手停下来时，我会再抬眼找你。`:e===`back`||e===`brush-soft`||e===`brush-deep`||e===`soothe`||e===`brush-pom`?`不用照着做，想摸哪里都可以。`:e===`hold`||e===`hug`?`就这样待一会儿也很好。`:e===`grip-firm`||e===`rapid-pat`||e===`heavy-pat`||e===`press-firm`?`轻一点就好，我会告诉你。`:`我会跟着你的手回应。`}function Gy(e){let[t,n]=(0,b.useState)(``),r=(0,b.useRef)(0),i=(0,b.useRef)(0),a=(0,b.useRef)(null),voiceAt=(0,b.useRef)(0),voiceKind=(0,b.useRef)(``);(0,b.useEffect)(()=>()=>{clearTimeout(r.current),a.current?.close(),window.speechSynthesis?.cancel()},[]);function o(t,strokeAge=0,quietTap=false){clearTimeout(r.current),n(t),r.current=window.setTimeout(()=>n(``),t===`star`?760:t===`soothe`?2400:t===`rapid-pat`?2100:t===`heavy-pat`?1800:t===`pat-rhythm`?1200:t.startsWith(`grip`)?1900:t===`press-firm`?1700:1400);if(e&&!quietTap&&(!t.startsWith(`brush`)||strokeAge>=800||t!==voiceKind.current||performance.now()-voiceAt.current>1500)){voiceAt.current=performance.now(),voiceKind.current=t;if(window.nonoSpeak(t,undefined,undefined,strokeAge)){/* local response */}else{let src=window.__hugpetVoicePack?.[t]||window.__hugpetVoicePack?.default;if(src){window.speechSynthesis?.cancel();window.__hugpetAudio?.pause();let e=new Audio(src);e.volume=.88,window.__hugpetAudio=e,e.play().catch(()=>{})}else if(window.speechSynthesis){window.speechSynthesis.cancel();let e=new SpeechSynthesisUtterance(qSpeech(t));window.hugpetTune(e),window.speechSynthesis.speak(e)}}}if(e&&!window.__hugpetVoicePack&&window.AudioContext&&(performance.now()-i.current>380||!t.startsWith(`brush`))){i.current=performance.now();let e=a.current??=new AudioContext;e.resume().catch(()=>{});let[n,r]={heart:[392,523],star:[587,784],head:[440,494],"arm-left":[330,392],"arm-right":[392,330],back:[262,330],"brush-soft":[294,330],"brush-deep":[220,294],"brush-playful":[440,587],"brush-arm":[330,440],"brush-pom":[494,659],soothe:[196,247],"press-firm":[247,196],grip:[294,247],"grip-firm":[220,174],"pat-rhythm":[392,494,587],"rapid-pat":[247,220,196],"heavy-pat":[220,174],hold:[247,294],hug:[294,349]}[t]??[330,392];for(let[i,a]of[n,r].entries()){let n=e.currentTime+i*(t.startsWith(`brush`)?.09:.13),r=e.createOscillator(),o=e.createGain();r.type=i?`triangle`:`sine`,r.frequency.setValueAtTime(a,n),r.frequency.exponentialRampToValueAtTime(a*.94,n+.23),o.gain.setValueAtTime(1e-4,n),o.gain.exponentialRampToValueAtTime(i?.012:.023,n+.035),o.gain.exponentialRampToValueAtTime(1e-4,n+.3),r.connect(o).connect(e.destination),r.start(n),r.stop(n+.31)}}}return{gesture:t,speech:qSpeech(t),signal:t===`heart`?`桃色绒球 · 轻碰 · 亲近回应`:t===`star`?`紫色绒球 · 轻碰 · 星光回应`:t===`head`?`头顶 · 轻碰 · 抬眼确认`:t.startsWith(`arm-`)?`手臂 · 轻碰 · 转向靠近`:t===`back`?`后背 · 轻碰 · 放缓动作`:t===`brush-soft`?`全身触觉 · 慢速顺毛 · 放松`:t===`brush-deep`?`全身触觉 · 持续顺毛 · 深度放松`:t===`soothe`?`全身触觉 · 长时顺毛 · 安定呼吸`:t===`press-firm`?`全身触觉 · 较用力按压 · 身体收紧`:t===`pat-rhythm`?`全身触觉 · 节奏轻拍 · 活跃回应`:t===`rapid-pat`?`全身触觉 · 连续急拍 · 暂停提示`:t===`heavy-pat`?`全身触觉 · 较重单拍 · 看向手部`:t===`grip`?`局部触觉 · 轻柔抓握 · 转向手部`:t===`grip-firm`?`局部触觉 · 较用力抓握 · 温和提醒`:t===`brush-playful`?`全身触觉 · 快速抚摸 · 活跃追随`:t===`brush-arm`?`手臂 · 连续抚摸 · 侧身依偎`:t===`brush-pom`?`绒球 · 连续抚摸 · 眼内亮光`:t===`hold`?`全身触觉 · 手掌停留 · 安静陪伴`:t===`hug`?`双手触觉 · 轻柔拥抱 · 身体收拢`:`全身触觉 · 等待触摸 · 实时识别`,caption:t===`heart`?`桃色绒球亮起爱心，眼睛仍然睁着。`:t===`star`?`紫色绒球被碰到，眼里闪了一下星光。`:t===`head`?`轻碰头顶，我抬眼看过来。`:t.startsWith(`arm-`)?`我朝被触碰的手臂那侧看去。`:t===`back`?`后背被轻碰，我放缓了动作。`:t===`brush-soft`?`顺着毛慢慢摸，我渐渐放松。`:t===`brush-deep`?`你慢慢顺毛，我安静下来；停手后再看看你。`:t===`soothe`?`你一直轻轻顺毛，我的呼吸慢下来；停手后再抬眼看看你。`:t===`press-firm`?`我感觉到力度变大了，先看向你的手，再轻轻收紧身体。`:t===`pat-rhythm`?`我跟上了轻拍的节奏，眼神和身体一起回应你。`:t===`rapid-pat`?`触碰变得很快，我先停一下、看看你的手，我们慢一点。`:t===`heavy-pat`?`我感觉到这一下比较重，先停住并看向你的手。`:t===`grip`?`你轻轻抓住了这里，我会看向你的手，稳定地待着。`:t===`grip-firm`?`我感觉到抓握比较用力，会轻声提醒把手放松一点。`:t===`brush-playful`?`手动得快，我跟着你的节奏抬了抬身。`:t===`brush-arm`?`沿着手臂摸，我向这一侧轻轻靠近。`:t===`brush-pom`?`绒球被顺过，眼里跟着亮了一下。`:t===`hold`?`你的手停在这里，我也安静待一会儿。`:t===`hug`?`两只手抱住我，我也轻轻收拢，和你待一会儿。`:`我在这里。`,respond:o}}function Ky({onBack:e,onReflect:t,onSample:n,homeCaption:r,sound:i,onSoundToggle:a,cuddle:o=!1}){let{gesture:s,caption:c,signal:d,speech:q,respond:l}=Gy(i);(0,b.useEffect)(()=>{s&&r?.(q)},[s,c,r]);let u=(0,D.jsx)(Ry,{views:By,eyes:Vy,onResponse:l,onSample:n,home:!!r,response:s});return r?u:(0,D.jsxs)(`div`,{className:`app-screen touch-screen model-session`+(o?` cuddle-session`:``),children:[(0,D.jsxs)(`header`,{className:`mode-header`,children:[(0,D.jsx)(`button`,{className:`icon-button`,"aria-label":`返回`,onClick:e,children:(0,D.jsx)(Iv,{})}),(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`strong`,{children:o?`只抱抱`:`陪伴时光`}),(0,D.jsx)(`span`,{className:`sound-status`,children:i?`轻声回应`:`已静音`})]}),(0,D.jsx)(`button`,{className:`icon-button `+(i?`active`:``),"aria-label":i?`关闭回应声音`:`开启回应声音`,"aria-pressed":i,onClick:a,children:(0,D.jsx)(Xv,{})})]}),u,s&&(0,D.jsxs)(`div`,{className:`pet-speech-bubble `+([`arm-left`,`star`,`hold`,`soothe`,`grip`].includes(s)?`bubble-left`:`bubble-right`),role:`status`,"aria-live":`polite`,children:[(0,D.jsx)(Av,{}),(0,D.jsx)(`span`,{children:q})]}),(0,D.jsxs)(`section`,{className:`model-caption`,children:[(0,D.jsx)(`h2`,{"aria-live":`polite`,children:o?`先抱一会儿。`:s?qGuide(s):`摸摸我吧，我会看向你的手。`}),(0,D.jsx)(`div`,{className:`response-signal`,"aria-label":`实时触摸识别`,children:d.split(` · `).map((e,t)=>(0,D.jsx)(`span`,{children:e},t))}),(0,D.jsx)(`p`,{children:o?`把手轻轻放在我身上，想停就停。`:`慢慢摸、轻轻抱，停下来时我会抬眼找你。`}),(0,D.jsxs)(`button`,{className:`primary-action`,onClick:t,children:[(0,D.jsx)(Av,{}),o?`想说时再说`:`我想说说今天`]})]})]})}function qy(e,t){if(e===0)return{title:`想从哪里说起？`,prompt:`今天有没有一件事，想让我陪你想一想？不想说具体的事也可以。`,choices:[`和同学有点不开心`,`被老师提醒了`,`家里发生了一件事`,`我还不想说是什么`]};if(e===1)return{title:`现在是什么感觉？`,prompt:t[0]===`我还不想说是什么`?`不用告诉我发生了什么。现在更像下面哪一种感觉？`:`想到这件事，你现在更像下面哪一种感觉？`,choices:[`心里堵堵的`,`很生气，想躲开`,`有点害怕或委屈`,`我还说不清`]};if(e===2)return{title:`现在想要什么？`,prompt:t[1]===`我还说不清`?`说不清也没关系。现在想怎么待一会儿？`:`选好了。现在你想怎么待一会儿？`,choices:[`先抱一会儿，不急着说`,`让大人先听我说完`,`和大人一起想办法`,`今晚先休息，明天再说`]};let n=t[2],r=n===`先抱一会儿，不急着说`?[`先抱一会儿，准备好再说`,`请信任的大人陪我`,`今晚先休息`,`我还没决定，今天先到这里`]:n===`让大人先听我说完`?[`请大人先听完我的话`,`和大人约一个安静的时候`,`今天先不说，明天再说`,`我还没决定，今天先到这里`]:n===`和大人一起想办法`?[`和大人一起把事情讲清楚`,`明天先做一件小事`,`请信任的大人陪我`,`我还没决定，今天先到这里`]:[`今晚先休息`,`明天再想`,`需要时先停一下、慢慢呼吸`,`我还没决定，今天先到这里`];return{title:`接下来想怎么做？`,prompt:`可以先按自己的节奏来。接下来想选哪一件小事？`,choices:r}}function Jy({onBack:e,onDone:t,onSample:n,sound:r}){let[i,a]=(0,b.useState)(0),[o,s]=(0,b.useState)([]),{gesture:c,caption:l,respond:u}=Gy(r),d=qy(i,o),f=e=>{let n=[...o.slice(0,i),e];s(n),i===3?t({answers:n,finished:e!==`我还没决定，今天先到这里`}):a(i+1)};return(0,D.jsx)(gy,{className:`app-screen reflection-screen`,children:(0,D.jsxs)(`main`,{className:`screen-content`,"data-testid":`reflection-screen`,children:[(0,D.jsxs)(`header`,{className:`reflection-header`,children:[(0,D.jsx)(`button`,{className:`icon-button`,onClick:()=>i?a(i-1):e(),"aria-label":`返回`,children:(0,D.jsx)(Iv,{})}),(0,D.jsx)(`div`,{className:`progress-track`,children:(0,D.jsx)(`span`,{style:{width:`${(i+1)/4*100}%`}})}),(0,D.jsx)(`button`,{className:`text-button`,onClick:()=>t({answers:o,finished:!1}),children:`先到这里`})]}),(0,D.jsx)(`section`,{className:`reflection-robot`,"aria-label":`可以一边摸 HugPet，一边想想想说的话`,children:(0,D.jsx)(Ry,{views:By,eyes:Vy,home:!0,response:c,onResponse:u,onSample:n})}),(0,D.jsx)(`p`,{className:`reflection-touch-note`,"aria-live":`polite`,children:c?l:`我在这里。你可以先摸摸我，想好再选。`}),(0,D.jsxs)(`section`,{className:`reflection-copy`,children:[(0,D.jsxs)(`p`,{className:`eyebrow`,children:[`第 `,i+1,` 步 · 随时可以停`]}),(0,D.jsx)(`h1`,{children:d.title}),(0,D.jsx)(`p`,{children:d.prompt})]}),(0,D.jsx)(`div`,{className:`choice-list`,children:d.choices.map(e=>(0,D.jsxs)(`button`,{onClick:()=>f(e),children:[(0,D.jsx)(`span`,{children:e}),(0,D.jsx)(Iv,{className:`choice-arrow`})]},e))}),(0,D.jsxs)(`p`,{className:`privacy-note`,children:[(0,D.jsx)(Kv,{}),`这里只记下你选的内容；想停就停`]})]})})}var Yy={桃色绒球:`#e99a78`,紫色绒球:`#9a83ba`,头顶:`#d9896d`,左侧手臂:`#8f79ad`,右侧手臂:`#8f79ad`,后背:`#5f9c87`,胸腹:`#d5a65e`,双手拥抱:`#c58fa8`};function Xy({samples:e}){let t=e.slice(-24),[n,r]=(0,b.useState)(0),[i,a]=(0,b.useState)(null),o=i??t.length-1,s=t[o],c=Math.max(.3,...t.flatMap(e=>e.trace));return(0,D.jsxs)(`section`,{className:`touch-observation`,children:[(0,D.jsx)(`h2`,{children:`最近的小足迹`}),s?(0,D.jsxs)(D.Fragment,{children:[(0,D.jsx)(`p`,{children:`每一段都是你和 HugPet 刚刚发生的一件小事。选一段，它会再回应一次。`}),(0,D.jsx)(`div`,{style:{display:`flex`,overflowX:`auto`,padding:`8px 0`,gap:4},children:t.map((e,t)=>{let n=e.trace.length?e.trace:[0,0],i=n.map((e,t)=>(t+.5)/n.length*86+`,`+(49-42*e/c)).join(` `),l=e.path?.length>1?e.path.map(e=>e.pressure??.35):[e.pressure??.35,e.pressure??.35],f=l.map((e,t)=>(t+.5)/l.length*86+`,`+(49-42*Math.min(1,e))).join(` `);return(0,D.jsxs)(`button`,{"aria-pressed":t===o,onClick:()=>{a(t),r(e=>e+1)},style:{minWidth:104,background:t===o?`#ece4f2`:`#faf6f8`,borderRadius:12,padding:5,color:`#514056`},children:[(0,D.jsx)(`svg`,{viewBox:`0 0 86 54`,width:`80`,"aria-hidden":`true`,children:[(0,D.jsx)(`polyline`,{points:i,fill:`none`,stroke:Yy[e.zone],strokeWidth:`3`,strokeLinecap:`round`}),(0,D.jsx)(`polyline`,{points:f,fill:`none`,stroke:`#d77f68`,strokeWidth:`2.4`,strokeLinecap:`round`,strokeDasharray:`4 3`})]}),(0,D.jsxs)(`span`,{children:[t+1,` · `,e.zone]})]},t)})}),(0,D.jsx)(`div`,{className:`replay-stage`,children:(0,D.jsx)(Ry,{views:By,eyes:Vy,home:!0,response:``,replay:s,onResponse:()=>{},onSample:()=>{}},n)}),(0,D.jsx)(`button`,{className:`gentle-link`,onClick:()=>r(e=>e+1),children:`再看一遍`}),(0,D.jsxs)(`article`,{"aria-live":`polite`,children:[(0,D.jsxs)(`h3`,{children:[s.zone,` · `,s.duration<10?`轻点`:(s.duration/1e3).toFixed(2)+` 秒`]}),(0,D.jsxs)(`div`,{className:`replay-facts`,children:[(0,D.jsx)(`span`,{children:s.action??`轻碰`}),(0,D.jsx)(`span`,{children:`力度：`+(s.force??`未记录`)}),(0,D.jsx)(`span`,{children:s.duration<650?`短时`:s.duration<2200?`持续`:`长时`}),(0,D.jsx)(`span`,{children:s.kind===`soothe`?`安定回应`:s.kind===`grip-firm`||s.kind===`rapid-pat`||s.kind===`heavy-pat`?`温和边界回应`:s.kind===`pat-rhythm`?`节奏回应`:s.kind===`brush-playful`?`活跃回应`:s.kind.startsWith(`brush`)?`顺毛回应`:`即时回应`})]}),(0,D.jsx)(`p`,{children:s.reaction})]}),(0,D.jsx)(`p`,{children:`记录仅展示触摸动作与诺诺的反馈，不包含情绪判断。`})]}):(0,D.jsx)(`p`,{children:`完成互动后，这里会显示触摸部位、动作和诺诺的反馈。`})]})}function Zy({samples:e,reflection:t}){t=window.hugpetLoadReflection()||t;return(0,D.jsx)(gy,{className:`app-screen neutral-screen`,"data-v32-memories":`true`,children:(0,D.jsxs)(`main`,{className:`screen-content`,"data-testid":`memories-screen`,children:[(0,D.jsx)(Hy,{}),(0,D.jsxs)(`section`,{className:`page-title`,children:[(0,D.jsx)(`h1`,{children:`互动记录`}),(0,D.jsx)(`p`,{children:e.length?`本机共记录 ${e.length} 段触摸，涉及 ${new Set(e.map(e=>e.zone)).size} 个部位。`:`还没有足迹。第一次互动会从一次轻轻的触碰开始。`})]}),t?.finished&&(0,D.jsxs)(`section`,{className:`reflection-memory`,children:[(0,D.jsx)(`strong`,{children:`对话小结`}),(0,D.jsx)(`p`,{children:t.nextStep||t.hoped||t.answers?.[3]||`已确认保存在本机`}),(0,D.jsx)(`small`,{children:`由孩子主动选择，只保存在这台设备的离线文件里。`})]}),(0,D.jsx)(Xy,{samples:e}),(0,D.jsx)(`p`,{className:`privacy-note`,children:`触摸记录保存在本机，最多保留最近 24 段。`})]})})}function Qy({value:e,onChange:t}){return(0,D.jsx)(`button`,{className:e?`toggle on`:`toggle`,onClick:t,role:`switch`,"aria-checked":e,children:(0,D.jsx)(`span`,{})})}function VoiceShelf({compact=false}) {
   const h = b.createElement
   const synth = window.speechSynthesis
   const [voices, setVoices] = b.useState([])
@@ -661,7 +661,7 @@ window.callNonoFromHome = function(button, sound, caption) {
     [['warm','软暖','轻轻的，像靠近一点说话'],['soft','晚安','更慢、更安静，适合抱抱'],['bright','开心','轻快一点，但不会尖'],...(compact?[]:voices.map(v=>['uri:'+v.voiceURI,v.name,'设备中文声线']))].map(([id,name,detail])=>h('button',{key:id,className:'timbre','aria-pressed':draft===id,onClick:()=>preview(id)},h('span',null,h('strong',null,name),h('small',null,detail)),h('i',{'aria-hidden':true},'▶'))),
     h('button',{disabled:saved===draft,onClick:apply},saved===draft?'使用中':'使用这个声音'),
     notice && h('p',{role:'status'},notice))
-} function $y({voice:e,onVoice:t,quiet:n,onQuiet:r,samples:i}){let a=i.slice(-20),o=a.length,s=new Set(a.map(e=>e.zone)).size,c=o?a.reduce((e,t)=>e+(t.pressure??.35),0)/o:0,l=o?Math.max(...a.map(e=>e.peakPressure??e.pressure??.35)):0,u=a.filter(e=>e.action===`抓握`).length,d=a.filter(e=>e.action===`顺毛`).length,f=a.at(-1);return(0,D.jsx)(gy,{className:`app-screen neutral-screen`,"data-v32-family":`true`,children:(0,D.jsxs)(`main`,{className:`screen-content`,"data-testid":`family-screen`,children:[(0,D.jsx)(Hy,{}),(0,D.jsxs)(`section`,{className:`page-title`,children:[(0,D.jsx)(`p`,{className:`eyebrow`,children:`设备与记录`}),(0,D.jsx)(`h1`,{children:`家庭`}),(0,D.jsx)(`p`,{children:`查看本机互动记录与陪伴设置。`})]}),(0,D.jsxs)(`section`,{className:`device-card`,children:[(0,D.jsx)(`img`,{src:zy.front,alt:`HugPet 设备`}),(0,D.jsxs)(`div`,{children:[(0,D.jsxs)(`span`,{className:`status-label`,children:[(0,D.jsx)(`span`,{className:`connection-dot online`}),`在你身边`]}),(0,D.jsx)(`h2`,{children:`客厅里的 HugPet`}),(0,D.jsx)(`p`,{children:`离线模式 · 数据保存在本机`})]})]}),(0,D.jsx)(VoiceShelf,{compact:!0}),(0,D.jsxs)(`section`,{className:`parent-touch-summary`,children:[(0,D.jsxs)(`div`,{className:`parent-summary-head`,children:[(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`p`,{className:`eyebrow`,children:`家长端数据`}),(0,D.jsx)(`h2`,{children:`本机触摸概览`})]}),(0,D.jsxs)(`span`,{children:[o,` 段`]})]}),o?(0,D.jsxs)(D.Fragment,{children:[(0,D.jsxs)(`div`,{className:`parent-metrics`,children:[(0,D.jsxs)(`article`,{children:[(0,D.jsx)(`strong`,{children:s}),(0,D.jsx)(`span`,{children:`触摸部位`})]}),(0,D.jsxs)(`article`,{children:[(0,D.jsx)(`strong`,{children:d}),(0,D.jsx)(`span`,{children:`顺毛过程`})]}),(0,D.jsxs)(`article`,{children:[(0,D.jsx)(`strong`,{children:u}),(0,D.jsx)(`span`,{children:`抓握过程`})]})]}),(0,D.jsxs)(`div`,{className:`parent-force`,children:[(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`label`,{children:`平均相对力度`}),(0,D.jsx)(`span`,{children:(0,D.jsx)(`i`,{style:{width:Math.round(Math.min(1,c)*100)+`%`}})}),(0,D.jsxs)(`strong`,{children:[Math.round(c*100),`%`]})]}),(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`label`,{children:`峰值相对力度`}),(0,D.jsx)(`span`,{children:(0,D.jsx)(`i`,{style:{width:Math.round(Math.min(1,l)*100)+`%`}})}),(0,D.jsxs)(`strong`,{children:[Math.round(l*100),`%`]})]})]}),f&&(0,D.jsxs)(`div`,{className:`parent-latest`,children:[(0,D.jsx)(`span`,{children:`最近一次`}),(0,D.jsxs)(`strong`,{children:[f.zone,` · `,f.action??`轻碰`]}),(0,D.jsxs)(`small`,{children:[`力度：`,f.force??`未记录`,` · `,f.duration<10?`轻点`:(f.duration/1e3).toFixed(1)+` 秒`]})]}),(0,D.jsx)(`p`,{className:`parent-data-note`,children:`力度为本次传感器相对值；这里只呈现触摸行为，不根据力度或动作推断儿童情绪。`})]}):(0,D.jsx)(`p`,{className:`parent-empty`,children:`孩子与 HugPet 互动后，这里会出现本次触摸摘要。`})]}),(0,D.jsxs)(`section`,{className:`settings-group`,children:[(0,D.jsx)(`h2`,{children:`陪伴设置`}),(0,D.jsxs)(`div`,{className:`setting-row`,children:[(0,D.jsx)(`span`,{className:`setting-icon`,children:(0,D.jsx)(Xv,{})}),(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`strong`,{children:`回应声音`}),(0,D.jsx)(`small`,{children:`关闭后，触摸只保留眼神与身体反馈`})]}),(0,D.jsx)(Qy,{value:e,onChange:t})]}),(0,D.jsxs)(`div`,{className:`setting-row`,children:[(0,D.jsx)(`span`,{className:`setting-icon`,children:(0,D.jsx)(Rv,{})}),(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`strong`,{children:`夜间安静`}),(0,D.jsx)(`small`,{children:`21:00–07:00 自动关闭触摸提示音`})]}),(0,D.jsx)(Qy,{value:n,onChange:r})]})]}),(0,D.jsxs)(`section`,{className:`settings-group compact privacy-explainer`,children:[(0,D.jsx)(`h2`,{children:`本次数据`}),(0,D.jsx)(`p`,{children:`触摸记录与复盘结果保存在本机，不会自动分享。`})]})]})})}function eb({onHome:e,result:t}){let n=!!t?.finished;return(0,D.jsxs)(`div`,{className:`app-screen completion-screen`,"data-testid":`completion-screen`,children:[(0,D.jsx)(`div`,{className:`completion-mark`,children:(0,D.jsx)(Mv,{})}),(0,D.jsx)(`img`,{src:zy.front,alt:`HugPet`}),(0,D.jsx)(`p`,{className:`eyebrow`,children:n?`今天的复盘完成了`:`今天先到这里`}),(0,D.jsx)(`h1`,{children:n?`你已经想好了一个小小的下一步`:`不用现在把一切说清楚`}),n?(0,D.jsxs)(`div`,{className:`completion-summary`,children:[(0,D.jsx)(`span`,{children:`现在希望`}),(0,D.jsx)(`strong`,{children:t.answers[2]}),(0,D.jsx)(`span`,{children:`接下来想`}),(0,D.jsx)(`strong`,{children:t.answers[3]})]}):(0,D.jsx)(`p`,{children:`想摸摸 HugPet，或者改天再说，都可以。`}),(0,D.jsxs)(`button`,{className:`primary-action centered`,onClick:e,children:[(0,D.jsx)(Wv,{}),(0,D.jsx)(`span`,{children:(0,D.jsx)(`strong`,{children:`回到 HugPet 身边`})})]})]})}(() => {
+} function $y({voice:e,onVoice:t,quiet:n,onQuiet:r,samples:i}){let a=i.slice(-24),o=a.length,s=new Set(a.map(e=>e.zone)).size,c=o?a.reduce((e,t)=>e+(t.pressure??.35),0)/o:0,l=o?Math.max(...a.map(e=>e.peakPressure??e.pressure??.35)):0,u=a.filter(e=>e.action===`抓握`).length,d=a.filter(e=>e.action===`顺毛`).length,f=a.at(-1);return(0,D.jsx)(gy,{className:`app-screen neutral-screen`,"data-v32-family":`true`,children:(0,D.jsxs)(`main`,{className:`screen-content`,"data-testid":`family-screen`,children:[(0,D.jsx)(Hy,{}),(0,D.jsxs)(`section`,{className:`page-title`,children:[(0,D.jsx)(`p`,{className:`eyebrow`,children:`设备与记录`}),(0,D.jsx)(`h1`,{children:`家庭`}),(0,D.jsx)(`p`,{children:`查看本机互动记录与陪伴设置。`})]}),(0,D.jsxs)(`section`,{className:`device-card`,children:[(0,D.jsx)(`img`,{src:zy.front,alt:`HugPet 设备`}),(0,D.jsxs)(`div`,{children:[(0,D.jsxs)(`span`,{className:`status-label`,children:[(0,D.jsx)(`span`,{className:`connection-dot online`}),`在你身边`]}),(0,D.jsx)(`h2`,{children:`客厅里的 HugPet`}),(0,D.jsx)(`p`,{children:`离线模式 · 数据保存在本机`})]})]}),(0,D.jsx)(VoiceShelf,{compact:!0}),(0,D.jsxs)(`section`,{className:`parent-touch-summary`,children:[(0,D.jsxs)(`div`,{className:`parent-summary-head`,children:[(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`p`,{className:`eyebrow`,children:`家长端数据`}),(0,D.jsx)(`h2`,{children:`本机触摸概览`})]}),(0,D.jsxs)(`span`,{children:[o,` 段`]})]}),o?(0,D.jsxs)(D.Fragment,{children:[(0,D.jsxs)(`div`,{className:`parent-metrics`,children:[(0,D.jsxs)(`article`,{children:[(0,D.jsx)(`strong`,{children:s}),(0,D.jsx)(`span`,{children:`触摸部位`})]}),(0,D.jsxs)(`article`,{children:[(0,D.jsx)(`strong`,{children:d}),(0,D.jsx)(`span`,{children:`顺毛过程`})]}),(0,D.jsxs)(`article`,{children:[(0,D.jsx)(`strong`,{children:u}),(0,D.jsx)(`span`,{children:`抓握过程`})]})]}),(0,D.jsxs)(`div`,{className:`parent-force`,children:[(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`label`,{children:`平均相对力度`}),(0,D.jsx)(`span`,{children:(0,D.jsx)(`i`,{style:{width:Math.round(Math.min(1,c)*100)+`%`}})}),(0,D.jsxs)(`strong`,{children:[Math.round(c*100),`%`]})]}),(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`label`,{children:`峰值相对力度`}),(0,D.jsx)(`span`,{children:(0,D.jsx)(`i`,{style:{width:Math.round(Math.min(1,l)*100)+`%`}})}),(0,D.jsxs)(`strong`,{children:[Math.round(l*100),`%`]})]})]}),f&&(0,D.jsxs)(`div`,{className:`parent-latest`,children:[(0,D.jsx)(`span`,{children:`最近一次`}),(0,D.jsxs)(`strong`,{children:[f.zone,` · `,f.action??`轻碰`]}),(0,D.jsxs)(`small`,{children:[`力度：`,f.force??`未记录`,` · `,f.duration<10?`轻点`:(f.duration/1e3).toFixed(1)+` 秒`]})]}),(0,D.jsx)(`p`,{className:`parent-data-note`,children:`力度为本次传感器相对值；这里只呈现触摸行为，不根据力度或动作推断儿童情绪。`})]}):(0,D.jsx)(`p`,{className:`parent-empty`,children:`孩子与 HugPet 互动后，这里会出现本次触摸摘要。`})]}),(0,D.jsxs)(`section`,{className:`settings-group`,children:[(0,D.jsx)(`h2`,{children:`陪伴设置`}),(0,D.jsxs)(`div`,{className:`setting-row`,children:[(0,D.jsx)(`span`,{className:`setting-icon`,children:(0,D.jsx)(Xv,{})}),(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`strong`,{children:`回应声音`}),(0,D.jsx)(`small`,{children:`关闭后，触摸只保留眼神与身体反馈`})]}),(0,D.jsx)(Qy,{value:e,onChange:t})]}),(0,D.jsxs)(`div`,{className:`setting-row`,children:[(0,D.jsx)(`span`,{className:`setting-icon`,children:(0,D.jsx)(Rv,{})}),(0,D.jsxs)(`div`,{children:[(0,D.jsx)(`strong`,{children:`夜间安静`}),(0,D.jsx)(`small`,{children:`21:00–07:00 自动关闭触摸提示音`})]}),(0,D.jsx)(Qy,{value:n,onChange:r})]})]}),(0,D.jsxs)(`section`,{className:`settings-group compact privacy-explainer`,children:[(0,D.jsx)(`h2`,{children:`本次数据`}),(0,D.jsx)(`p`,{children:`触摸记录与复盘结果保存在本机，不会自动分享。`})]})]})})}function eb({onHome:e,result:t}){let n=!!t?.finished;return(0,D.jsxs)(`div`,{className:`app-screen completion-screen`,"data-testid":`completion-screen`,children:[(0,D.jsx)(`div`,{className:`completion-mark`,children:(0,D.jsx)(Mv,{})}),(0,D.jsx)(`img`,{src:zy.front,alt:`HugPet`}),(0,D.jsx)(`p`,{className:`eyebrow`,children:n?`今天的复盘完成了`:`今天先到这里`}),(0,D.jsx)(`h1`,{children:n?`你已经想好了一个小小的下一步`:`不用现在把一切说清楚`}),n?(0,D.jsxs)(`div`,{className:`completion-summary`,children:[(0,D.jsx)(`span`,{children:`现在希望`}),(0,D.jsx)(`strong`,{children:t.answers[2]}),(0,D.jsx)(`span`,{children:`接下来想`}),(0,D.jsx)(`strong`,{children:t.answers[3]})]}):(0,D.jsx)(`p`,{children:`想摸摸 HugPet，或者改天再说，都可以。`}),(0,D.jsxs)(`button`,{className:`primary-action centered`,onClick:e,children:[(0,D.jsx)(Wv,{}),(0,D.jsx)(`span`,{children:(0,D.jsx)(`strong`,{children:`回到 HugPet 身边`})})]})]})}(() => {
   const SAMPLE_KEY = 'hugpet.touch.memory.v1'
   const REFLECTION_KEY = 'hugpet.reflection.memory.v1'
   const SAMPLE_LIMIT = 24
@@ -737,11 +737,15 @@ window.callNonoFromHome = function(button, sound, caption) {
 
   window.hugpetLoadSamples = () => {
     const stored = read(SAMPLE_KEY, [])
-    return Array.isArray(stored) ? stored.slice(-SAMPLE_LIMIT).map(compactSample).filter(Boolean) : []
+    // Older builds also put confirmed conversations in the touch log.
+    return Array.isArray(stored) ? stored.filter(item => item && item.kind !== 'reflection' && item.eventType !== 'reflection')
+      .slice(-SAMPLE_LIMIT).map(compactSample).filter(Boolean) : []
   }
   window.hugpetSaveSamples = saveSamples
   window.hugpetSaveReflection = reflection => {
     if (!reflection || typeof reflection !== 'object') return null
+    // “先到这里” must not replace the last completed summary with a draft.
+    if (!reflection.finished) return null
     const clean = value => String(value || '').trim().slice(0, 120)
     const compact = {
       id: clean(reflection.id) || `reflection-${Date.now()}`,
@@ -4209,8 +4213,6 @@ function reply(raw){
         state.longMemory = [...state.longMemory.filter(item => item.id !== memory.id), memory].slice(-8);
         saveDialogueMemory(state.longMemory);
         const sample = { id: saved?.id, eventType: 'reflection', kind: 'reflection', action: state.mode === 'plan' ? '一起想办法' : '先听我说', text: state.happened, reaction: state.mode === 'plan' ? state.nextStep : state.detail, time: Date.now(), confidence: 1, modelVersion: 'guided-reflection-v3', responseVersion: 'v82' };
-        const samples = window.hugpetLoadSamples?.() || [];
-        window.hugpetSaveSamples?.([...samples, sample]);
         window.dispatchEvent(new CustomEvent('hugpet-sample', { detail: sample }));
         flow.querySelector('.listening-sheet').innerHTML = '<div class="listening-saved"><i aria-hidden="true">✓</i><strong>按你的意思留在本机了</strong><p>以后想起这件事，可以继续说，也可以删掉这次记录。</p><button>回到诺诺身边</button></div>';
         flow.querySelector('.listening-saved button').onclick = close;
@@ -4292,7 +4294,9 @@ function reply(raw){
     const observation = screen?.querySelector('.touch-observation');
     if (!observation || observation.querySelector('.replay-stage') || observation.querySelector('.memory-start')) return;
     const pageIntro = screen.querySelector('.page-title > p');
-    const emptyCopy = '本机暂无互动记录。与诺诺互动后，记录会显示在这里。';
+    const emptyCopy = window.hugpetLoadReflection()?.finished
+      ? '本机已保存 1 条对话小结，还没有触摸记录。'
+      : '本机暂无互动记录。与诺诺互动后，记录会显示在这里。';
     if (pageIntro && pageIntro.textContent !== emptyCopy) pageIntro.textContent = emptyCopy;
     const start = document.createElement('button');
     start.type = 'button';
@@ -4311,12 +4315,15 @@ function reply(raw){
     if (heading && heading.textContent !== headingCopy) heading.textContent = headingCopy;
     const introCopy = empty
       ? '先完成一次互动，之后可以回来查看或继续。'
-      : '每条记录包含触摸部位、动作类型和诺诺的反馈。';
+      : window.hugpetLoadSamples().length > 2
+        ? '左右滑动，选一次触摸看诺诺当时的回应。'
+        : '每条记录包含触摸部位、动作类型和诺诺的反馈。';
     if (intro && intro.textContent !== introCopy) intro.textContent = introCopy;
     const rail = Array.from(observation.children).find(element => element.tagName === 'DIV' && element.querySelector(':scope > button'));
     if (!rail || rail.classList.contains('memory-history-rail')) return;
     rail.classList.add('memory-history-rail');
     const buttons = Array.from(rail.querySelectorAll(':scope > button'));
+    const samples = window.hugpetLoadSamples().slice(-buttons.length);
     buttons.forEach((button, index) => {
       button.classList.add('memory-history-card');
       const oldLabel = button.querySelector('span');
@@ -4333,9 +4340,19 @@ function reply(raw){
         const name = document.createElement('strong');
         name.textContent = zone;
         const time = document.createElement('small');
-        time.textContent = index === buttons.length - 1 ? '最近记录' : '历史记录';
+        const sample = samples[index];
+        const date = new Date(sample?.time || sample?.endedAt || sample?.startedAt || 0);
+        const stamp = date.getTime() > 1e12
+          ? date.toLocaleString('zh-CN', {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
+          : '';
+        time.textContent = stamp || (index === buttons.length - 1 ? '最近记录' : '历史记录');
+        button.setAttribute('aria-label', [zone, sample?.action, time.textContent].filter(Boolean).join('，'));
         oldLabel.append(name, time);
       }
+    });
+    requestAnimationFrame(() => {
+      const current = rail.querySelector('[aria-pressed="true"]');
+      if (current) rail.scrollLeft = rail.scrollWidth - rail.clientWidth;
     });
   }
   function mountNavigationState() {
@@ -4394,8 +4411,7 @@ function reply(raw){
   function mountTodayMemory() {
     const title = document.querySelector('[data-testid="memories-screen"] .page-title');
     if (!title || title.querySelector('.memory-today-summary')) return;
-    let samples = [];
-    try { samples = JSON.parse(localStorage.getItem('hugpet.touch.memory.v1') || '[]'); } catch {}
+    const samples = window.hugpetLoadSamples();
     const now = new Date();
     const today = samples.filter(sample => {
       const time = new Date(sample.time || 0);
@@ -4523,7 +4539,38 @@ function reply(raw){
 
 .family-local-v91{display:grid;gap:11px;margin-top:12px;padding:15px;border:1px solid rgba(255,255,255,.92);border-radius:21px;background:rgba(255,253,250,.88);box-shadow:0 9px 24px rgba(82,59,80,.055)}
 .family-local-v91 header{display:flex;justify-content:space-between;align-items:center;gap:12px}.family-local-v91 header>div{display:grid;gap:2px}.family-local-v91 header small{color:#978992;font-size:11px}.family-local-v91 header strong{color:#50414c;font-size:13px}.family-local-v91 header>span{padding:5px 9px;border-radius:999px;background:#e8f4ee;color:#54816e;font-size:11px;font-weight:800}
-.family-local-v91>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.family-local-v91>div span{display:grid;justify-items:center;gap:5px;padding:10px 4px;border-radius:14px;background:#f8f2f3;color:#62545d;font-size:11px;font-weight:700}.family-local-v91>div i{display:grid;place-items:center;width:27px;height:27px;border-radius:10px;background:#fff;color:#80667c;font-size:13px;font-style:normal}
+.family-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.family-shortcuts button{display:grid;justify-items:center;gap:5px;position:relative;padding:10px 2px;border:1px solid transparent;border-radius:14px;background:#f8f2f3;color:#594952;font-size:12px;font-weight:700}
+.family-shortcuts button:after{content:'';position:absolute;right:9px;top:12px;width:5px;height:5px;border:solid #958595;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.family-shortcuts button[aria-expanded=true]:after{transform:rotate(135deg)}
+.family-shortcuts button:active,.family-shortcuts button[aria-expanded=true]{background:#f0ebf8;border-color:#c4b5db}
+.family-shortcuts small{font-size:11px;font-weight:500;line-height:1.35;color:#756375}
+.family-shortcuts svg{width:28px;height:28px;padding:5px;box-sizing:border-box;background:white;border-radius:10px;stroke:#80667c;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.family-local-v91 button:focus-visible,.reflection-memory summary:focus-visible{outline:2px solid #7961ad;outline-offset:2px}
+.family-detail:not([hidden]){display:grid;gap:10px;padding-top:12px;border-top:1px solid #ede5eb;scroll-margin-block:12px 108px}
+.family-detail p{margin:0;font-size:13px;line-height:1.55;color:#645265}
+.family-detail button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;width:100%;border-radius:14px;padding:10px 13px;color:#594562;background:#f3eef8;font-size:13px;font-weight:650}
+.family-detail button:after{content:'›';font-size:18px;line-height:1}
+.family-detail button span{font-weight:500;margin-right:auto;font-size:12px;color:#746177}
+.reflection-memory>small{display:block;margin-top:5px}
+.reflection-memory,.touch-observation{scroll-margin-top:16px}
+.reflection-memory details{margin-top:4px;overflow-wrap:anywhere}
+.reflection-memory:has(details[open])>p{display:none}
+.reflection-memory>p{overflow-wrap:anywhere}
+.reflection-memory summary{cursor:pointer;font-size:13px;font-weight:650;padding:10px 0;color:#634d78}
+.reflection-memory details p{white-space:pre-wrap}
+.reflection-memory details small{display:block;margin-top:7px}
+.reflection-memory:focus,.touch-observation:focus{outline:none}
+.memory-history-rail{grid-auto-columns:calc(50% - 5px)!important;padding-right:0!important;container-type:inline-size}
+.memory-history-card small{line-height:1.35!important;white-space:nowrap}
+@container (max-width:350px){
+  .memory-history-card{grid-template-columns:32px minmax(0,1fr)!important;gap:7px!important;padding:8px!important}
+  .memory-history-card>i{transform:scale(.76);transform-origin:left center}
+}
+@container (max-width:270px){
+  .memory-history-card{grid-template-columns:minmax(0,1fr)!important;text-align:center!important}
+  .memory-history-card>i{display:none}
+}
 .family-local-v91>p{margin:0;color:#8d8088;font-size:11px;line-height:1.5}
 
 @media(prefers-reduced-motion:reduce){.companion-quick-actions button,.memory-paths-v91>button{transition:none!important}}
@@ -4797,8 +4844,6 @@ function reply(raw){
     }
     const legacyStart = q('.memory-start', observation);
     if (legacyStart) legacyStart.hidden = true;
-    const intro = q('.page-title > p', screen);
-    if (intro) intro.textContent = '你确认留下的本机记录。';
     const privacy = Array.from(screen.children).find(node => node.classList?.contains('privacy-note'));
     if (privacy) privacy.textContent = '记录只保存在本机：最近 24 段触摸，以及你确认留下的对话小结。';
 
@@ -4844,9 +4889,85 @@ function reply(raw){
       <button type="button" data-kind="talk" ${reflection?.finished ? '' : 'disabled'}><i aria-hidden="true">…</i><span><strong>对话小结</strong><small>${reflection?.finished ? '1 条记录' : '暂无记录'}</small></span></button>`;
     observation.before(strip);
     q('[data-kind="touch"]', strip).onclick = () => observation.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    q('[data-kind="talk"]', strip).onclick = () => q('.reflection-memory', screen)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    q('[data-kind="talk"]', strip).onclick = () => {
+      const card = q('.reflection-memory', screen);
+      if (!card) return;
+      const details = q('details', card);
+      if (details) details.open = true;
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
     const intro = q('.page-title > p', screen);
     if (intro) intro.textContent = `本机保存 ${sampleCount} 段触摸${reflection?.finished ? '和 1 条对话小结' : ''}。`;
+  }
+
+  function openFeature(key) {
+    goHome(home => {
+      const feature = q('.home-feature.' + key, home);
+      if (!feature) return false;
+      feature.click();
+      return true;
+    });
+  }
+
+  // Both shortcuts use the original Footprints view and its replay controls.
+  function visitMemory(kind) {
+    const tab = q('.bottom-nav .nav-item:nth-child(2)');
+    if (!tab) return;
+    tab.click();
+    requestAnimationFrame(() => {
+      const screen = q('[data-testid="memories-screen"]');
+      if (!screen) return;
+      const target = q(kind === 'talk' ? '.reflection-memory' : '.touch-observation', screen);
+      if (!target) return;
+      const details = q('details', target);
+      if (details) details.open = true;
+      target.tabIndex = -1;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'start', behavior:'instant'});
+    });
+  }
+
+  function mountConfirmedSummary() {
+    const card = q('[data-testid="memories-screen"] .reflection-memory');
+    if (!card || card.dataset.ready) return;
+    const saved = window.hugpetLoadReflection();
+    if (!saved?.finished) return;
+    card.dataset.ready = 'true';
+    const date = new Date(saved.savedAt);
+    q('small',card).textContent = Number.isFinite(date.getTime())
+      ? date.toLocaleString('zh-CN',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) + ' · 本机保存'
+      : '本机保存';
+    // Only show the fields the child confirmed, never drafts, model context or audio.
+    const rows = saved.happened
+      ? [['发生的事',saved.happened],['还想说的',saved.detail],['希望怎样',saved.hoped],['想先试试',saved.nextStep]]
+      : [['现在希望',saved.answers?.[2]],['接下来想',saved.answers?.[3]]];
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = '查看这次小结';
+    details.append(summary);
+    details.ontoggle = () => { summary.textContent = details.open ? '收起小结' : '查看这次小结'; };
+    for (const [label,value] of rows) {
+      if (typeof value !== 'string' || !value.trim()) continue;
+      const title = document.createElement('small');
+      const line = document.createElement('p');
+      title.textContent = label;
+      line.textContent = value;
+      details.append(title,line);
+    }
+    if (details.childElementCount > 1) card.append(details);
+  }
+
+  function currentOutfit() {
+    const choice = (key,names) => {
+      let id;
+      try { id = localStorage.getItem(key); } catch {}
+      return Object.prototype.hasOwnProperty.call(names,id) ? names[id] : Object.values(names)[0];
+    };
+    return {
+      eye:choice('hugpet.head.eye',{head:'抬眼',heart:'爱心',star:'星光',follow:'好奇追视',relax:'顺毛放松',return:'停手回望',search:'找找你'}),
+      iris:choice('hugpet.iris',{amber:'琥珀',jade:'青玉',lilac:'丁香',blue:'晴空',rose:'蜜桃',mint:'薄荷',cocoa:'可可',night:'夜蓝'}),
+      voice:choice('hugpet.voice.v21',{warm:'小猫',soft:'绵兔',bright:'啾啾雀'})
+    };
   }
 
   function mountFamilySpecificity() {
@@ -4856,10 +4977,50 @@ function reply(raw){
     if (!device) return;
     const section = document.createElement('section');
     section.className = 'family-local-v91';
+    const count = window.hugpetLoadSamples().length;
+    const saved = window.hugpetLoadReflection();
+    const outfit = currentOutfit();
+    const icon = path => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
     section.innerHTML = `
-      <header><div><small>本机内容</small><strong>随时查看或清除</strong></div><span>离线</span></header>
-      <div><span><i>⌁</i>触摸回放</span><span><i>…</i>对话小结</span><span><i>◉</i>当前装扮</span></div>
-      <p>触摸、语音和小结不会上传。</p>`;
+      <header><div><small>快捷入口</small><strong>记录与装扮</strong></div><span>本机内容</span></header>
+      <div class="family-shortcuts">
+        <button type="button" data-local="touch">${icon('M3 11a9 9 0 1 1 2.5 7M3 5v6h6M10 8.5v7l5.5-3.5z')}触摸回放<small>${count ? count + ' 段记录' : '暂无记录'}</small></button>
+        <button type="button" data-local="talk">${icon('M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 3v-3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM8 11h.1m3.9 0h.1m3.9 0h.1')}对话小结<small>${saved?.finished ? '最近一次' : '尚未保存'}</small></button>
+        <button type="button" data-local="outfit">${icon('M2 12q10-15 20 0-10 15-20 0zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0')}当前装扮<small>${outfit.iris} · ${outfit.eye}</small></button>
+      </div>
+      <section class="family-detail" id="family-detail" hidden></section>
+      <p>触摸记录和确认保存的小结可以在这里回看。</p>`;
+    const panel = q('.family-detail',section);
+    const buttons = section.querySelectorAll('[data-local]');
+    for (const button of buttons) {
+      const key = button.dataset.local;
+      if ((key === 'touch' && count) || (key === 'talk' && saved?.finished)) {
+        button.onclick = () => visitMemory(key);
+        continue;
+      }
+      button.setAttribute('aria-controls',panel.id);
+      button.setAttribute('aria-expanded','false');
+      button.onclick = () => {
+        const open = button.getAttribute('aria-expanded') !== 'true';
+        for (const other of buttons) if (other.hasAttribute('aria-expanded')) {
+          other.setAttribute('aria-expanded',String(other === button && open));
+        }
+        panel.hidden = !open;
+        if (!open) return;
+        if (key === 'outfit') {
+          panel.innerHTML = `<button type="button" data-feature="eye">眼神与瞳色<span>${outfit.eye} · ${outfit.iris}</span>试戴</button>
+            <button type="button" data-feature="sound">声音<span>${outfit.voice}</span>试听</button>`;
+        } else {
+          panel.innerHTML = key === 'touch'
+            ? '<p>轻碰诺诺头上的绒球，就能回来看看它的回应。</p><button type="button" data-feature="touch">去摸摸诺诺</button>'
+            : '<p>聊完后，点「确认并留在本机」，就能回来查看小结。</p><button type="button" data-feature="reflect">说说今天</button>';
+        }
+        panel.querySelectorAll('[data-feature]').forEach(link => {
+          link.onclick = () => link.dataset.feature === 'touch' ? goHome() : openFeature(link.dataset.feature);
+        });
+        panel.scrollIntoView({block:'nearest'});
+      };
+    }
     device.after(section);
   }
 
@@ -4867,6 +5028,7 @@ function reply(raw){
     mountHomeSpecificity();
     mountCompanionActions();
     mountMemoryPaths();
+    mountConfirmedSummary();
     mountMemoryKinds();
     mountFamilySpecificity();
   }
