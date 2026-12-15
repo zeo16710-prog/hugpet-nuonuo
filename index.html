@@ -744,7 +744,33 @@ window.callNonoFromHome = function(button, sound, caption) {
       .slice(-SAMPLE_LIMIT).map(compactSample).filter(Boolean) : []
   }
   window.hugpetSaveSamples = saveSamples
-  window.hugpetSaveReflection = reflection => {
+  // Extra copies contain only the confirmed text. Never feed the archive to the chat history.
+  function summaryText(record) {
+    if (!record?.finished) return null
+    const {id,savedAt,happened,detail,mode,hoped,nextStep,answers} = record
+    const base = {id,savedAt,finished:true}
+    if (!happened) return {...base,answers:['','',answers?.[2] || '',answers?.[3] || '']}
+    return mode === 'plan' ? {...base,happened,mode,hoped,nextStep} : {...base,happened,mode:'listen',detail}
+  }
+  const recordKey = entry => entry ? JSON.stringify([entry.id,entry.savedAt]) : ''
+  const retained = record => Array.isArray(record?.kept) ? record.kept.map(summaryText).filter(Boolean) : []
+  window.hugpetSummaries = () => {
+    const current = read(REFLECTION_KEY,null)
+    return current?.finished ? [summaryText(current),...retained(current)] : []
+  }
+  window.hugpetRemoveKept = entry => {
+    try {
+      const current = JSON.parse(localStorage.getItem(REFLECTION_KEY))
+      if (!current?.finished || !Array.isArray(current.kept)) return false
+      const i = current.kept.findIndex(item=>recordKey(item) === recordKey(entry))
+      if (i < 0) return false
+      current.kept.splice(i,1)
+      localStorage.setItem(REFLECTION_KEY,JSON.stringify(current))
+      return true
+    } catch { return false }
+  }
+  let reflectionSequence = 0
+  window.hugpetSaveReflection = (reflection,options={}) => {
     if (!reflection || typeof reflection !== 'object') return null
     // “先到这里” must not replace the last completed summary with a draft.
     if (!reflection.finished) return null
@@ -754,7 +780,7 @@ window.callNonoFromHome = function(button, sound, caption) {
     const choices = reflection.answers
     if (!happened && (!Array.isArray(choices) || !clean(choices[2]) || !clean(choices[3]))) return null
     const compact = {
-      id: clean(reflection.id) || `reflection-${Date.now()}`,
+      id: clean(reflection.id) || 'reflection-'+(globalThis.crypto?.randomUUID?.() || Date.now()+'-'+(++reflectionSequence)),
       finished: Boolean(reflection.finished),
       // Preserve the indices older readers use, without keeping the first two private choices.
       answers: happened ? [] : ['', '', clean(choices[2]), clean(choices[3])],
@@ -769,7 +795,12 @@ window.callNonoFromHome = function(button, sound, caption) {
       savedAt: Date.now()
     }
     try {
-      localStorage.setItem(REFLECTION_KEY, JSON.stringify(compact))
+      const previous = JSON.parse(localStorage.getItem(REFLECTION_KEY) || 'null')
+      if ('expected' in options && recordKey(previous) !== recordKey(options.expected)) return null
+      const kept = retained(previous)
+      if (options.keep && previous?.finished) kept.unshift(summaryText(previous))
+      // One write means failure cannot separate the new summary from the previous one.
+      localStorage.setItem(REFLECTION_KEY, JSON.stringify(kept.length ? {...compact,kept} : compact))
     } catch { return null }
     try {
       if (compact.answers.length >= 4 && !compact.happened) {
@@ -781,6 +812,7 @@ window.callNonoFromHome = function(button, sound, caption) {
   window.hugpetLoadReflection = () => {
     const reflection = read(REFLECTION_KEY, null)
     if (!reflection?.finished) return null
+    delete reflection.kept
     if (reflection.happened) {
       if (reflection.mode === 'plan') reflection.detail = ''
       else reflection.hoped = reflection.nextStep = ''
@@ -3689,11 +3721,10 @@ function reply(raw){
       return Date.UTC(date.getFullYear(),date.getMonth(),date.getDate()) / 86400000 === day();
     };
     const count = window.hugpetLoadSamples().filter(item=>sameDay(item.time || item.endedAt)).length;
-    const summary = window.hugpetLoadReflection();
-    const talked = summary?.finished && sameDay(summary.savedAt);
+    const talked = window.hugpetSummaries().filter(item=>sameDay(item.savedAt)).length;
     sheet.querySelector('strong').textContent = stats.count ? '今天和诺诺互动了 '+stats.count+' 轮' : '今天还没打招呼';
     sheet.querySelector('.daily-note').textContent = count || talked
-      ? '今天保留了 '+[count ? count+' 段触摸' : '',talked?'1 份对话小结':''].filter(Boolean).join(' 和 ')+'。'+(count?'同一轮里的每次触摸都可以单独回看。':'')
+      ? '今天保留了 '+[count ? count+' 段触摸' : '',talked?talked+' 份对话小结':''].filter(Boolean).join(' 和 ')+'。'+(count?'同一轮里的每次触摸都可以单独回看。':'')
       : '轻轻碰一下诺诺的绒球，就可以在足迹里回看这次互动。';
     const next = sheet.querySelector('.nb-primary');
     next.textContent = count || talked ? '查看足迹' : '去陪陪诺诺';
@@ -4267,9 +4298,7 @@ function reply(raw){
       flow.querySelector('.listening-close').onclick = close;
       const notice = flow.querySelector('.listening-local-state');
       notice.setAttribute('role','status');
-      notice.textContent = window.hugpetLoadReflection()
-        ? '保存后会替换足迹里的上一份小结。'
-        : '足迹只保留最近一份确认的小结。';
+      const saveSummary = window.hugpetBook.prepareSave(notice);
       const leave = document.createElement('button');
       leave.type = 'button';
       leave.className = 'summary-leave';
@@ -4282,9 +4311,8 @@ function reply(raw){
       flow.querySelector('.listening-replay').onclick = () => speakListeningLine(spokenResult);
       speakListeningLine(spokenResult);
       flow.querySelector('.listening-save').onclick = () => {
-        const saved = window.hugpetSaveReflection?.({ ...state, finished: true, audioIds: state.audioIds });
+        const saved = saveSummary({ ...state, finished: true, audioIds: state.audioIds });
         if (!saved) {
-          notice.textContent = '没能保存到本机。内容还在这里，请检查存储空间后重试。';
           notice.classList.add('summary-error');
           notice.scrollIntoView({block:'nearest'});
           return;
@@ -4386,8 +4414,9 @@ function reply(raw){
     const observation = screen?.querySelector('.touch-observation');
     if (!observation || observation.querySelector('.replay-stage') || observation.querySelector('.memory-start')) return;
     const pageIntro = screen.querySelector('.page-title > p');
-    const emptyCopy = window.hugpetLoadReflection()?.finished
-      ? '本机已保存 1 条对话小结，还没有触摸记录。'
+    const total = window.hugpetSummaries().length;
+    const emptyCopy = total
+      ? '本机已保存 '+total+' 份对话小结，还没有触摸记录。'
       : '本机暂无互动记录。与诺诺互动后，记录会显示在这里。';
     if (pageIntro && pageIntro.textContent !== emptyCopy) pageIntro.textContent = emptyCopy;
     const start = document.createElement('button');
@@ -5017,7 +5046,7 @@ function reply(raw){
     strip.setAttribute('aria-label', '记录类型');
     strip.innerHTML = `
       <button type="button" data-kind="touch"><i aria-hidden="true">⌁</i><span><strong>触摸回放</strong><small>${sampleCount} 段记录</small></span></button>
-      <button type="button" data-kind="talk" ${reflection?.finished ? '' : 'disabled'}><i aria-hidden="true">…</i><span><strong>对话小结</strong><small>${reflection?.finished ? '1 条记录' : '暂无记录'}</small></span></button>`;
+      <button type="button" data-kind="talk" ${reflection?.finished ? '' : 'disabled'}><i aria-hidden="true">…</i><span><strong>对话小结</strong><small>${reflection?.finished ? window.hugpetSummaries().length+' 份小结' : '暂无记录'}</small></span></button>`;
     observation.before(strip);
     q('[data-kind="touch"]', strip).onclick = () => observation.scrollIntoView({ behavior: 'smooth', block: 'start' });
     q('[data-kind="talk"]', strip).onclick = () => {
@@ -5028,7 +5057,7 @@ function reply(raw){
       card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     const intro = q('.page-title > p', screen);
-    if (intro) intro.textContent = `本机保存 ${sampleCount} 段触摸${reflection?.finished ? '和 1 条对话小结' : ''}。`;
+    if (intro && !reflection?.finished) intro.textContent = `本机保存 ${sampleCount} 段触摸。`;
   }
 
   function openFeature(key) {
@@ -5068,10 +5097,7 @@ function reply(raw){
     q('small',card).textContent = Number.isFinite(date.getTime())
       ? date.toLocaleString('zh-CN',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) + ' · 本机保存'
       : '本机保存';
-    // Only show the fields the child confirmed, never drafts, model context or audio.
-    const rows = saved.happened
-      ? [['发生的事',saved.happened],['还想说的',saved.detail],['希望怎样',saved.hoped],['想先试试',saved.nextStep]]
-      : [['现在希望',saved.answers?.[2]],['接下来想',saved.answers?.[3]]];
+    const rows = window.hugpetBook.summaryRows(saved);
     const details = document.createElement('details');
     const summary = document.createElement('summary');
     summary.textContent = '查看这次小结';
@@ -5086,6 +5112,7 @@ function reply(raw){
       details.append(title,line);
     }
     if (details.childElementCount > 1) card.append(details);
+    window.hugpetBook.mountSummaries(card);
   }
 
   function currentOutfit() {
@@ -5159,8 +5186,8 @@ function reply(raw){
     mountHomeSpecificity();
     mountCompanionActions();
     mountMemoryPaths();
-    mountConfirmedSummary();
     mountMemoryKinds();
+    mountConfirmedSummary();
     mountFamilySpecificity();
     window.hugpetBook?.mount();
   }
@@ -5253,6 +5280,31 @@ dialog.nb-sheet{position:fixed;box-sizing:border-box;inset:0;width:min(100%,430p
 .nb-sheet .nb-review{margin:0 0 12px;padding:16px 18px}
 .nb-sheet .nb-review p{font-size:16px;line-height:1.5;font-weight:650;margin-top:4px}
 .nb-sheet .nb-review p+small{display:block;margin-top:16px}
+.summary-keep{display:flex;align-items:center;gap:10px;padding:9px 12px;min-height:50px;border-radius:15px;background:#f3edf6;color:#5b456b;cursor:pointer;margin:9px 0 4px;font-size:13px;text-align:left}
+.summary-keep input{width:20px;height:20px;flex:none;accent-color:#755b99;margin:0}
+.summary-keep span{display:grid;gap:2px}
+.summary-keep small{font-size:11.5px;color:#755f76;line-height:1.4}
+.summary-keep:has(:checked){background:#e9f4ee;color:#406953}
+.summary-keep:has(:checked) small{color:#426c5b}
+.reflection-memory button.nb-all-notes{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:4px;min-height:44px;color:#634d78;background:none;font:inherit;font-weight:650;font-size:13px;border:none;border-top:1px solid #ded4e6;cursor:pointer;padding:6px 0 0}
+.reflection-memory .nb-all-notes:after{content:'›';font-size:19px}
+.nb-sheet .nb-note{border:1px solid #eadfe8;border-radius:18px;background:#fff;margin:10px 0;padding:0 14px}
+.nb-note summary{display:flex;align-items:center;gap:9px;cursor:pointer;padding:14px 0;list-style:none}
+.nb-note summary::-webkit-details-marker{display:none}
+.nb-note summary:after{content:'›';font-size:20px;color:#765d9b;margin-left:auto;transform:rotate(90deg)}
+.nb-note[open] summary:after{transform:rotate(-90deg)}
+.nb-note summary small{color:#705f75;font-size:12px}
+.nb-note summary span{display:grid;gap:3px}
+.nb-note .nb-tag{padding:3px 7px;border-radius:10px;color:#705785;background:#f0ebf6;font-size:11px;white-space:nowrap}
+.nb-note .nb-latest{background:#e8f4ee;color:#3d715d}
+.nb-note .nb-lines{padding:0 0 12px;border-top:1px solid #f1e8e9}
+.nb-note .nb-lines small{display:block;padding-top:10px;color:#7f647a}
+.nb-note .nb-lines p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.nb-note .nb-forget{display:block;margin-left:auto;background:none;color:#954e5c;min-height:44px;font-size:13px}
+.nb-note .nb-forget[hidden]{display:none}
+.nb-note .nb-confirm .nb-remove:last-child{color:#fff;background:#9c4659}
+.nb-note .nb-actions{padding-bottom:12px}
+.nb-note .nb-actions button{flex:1;min-height:44px}
 .nb-sheet .nb-edit{flex:.72}
 .nb-sheet .nb-actions:has(.nb-edit) button{justify-content:center;white-space:nowrap;padding-inline:8px}
 .nb-sheet .nb-leave,.listening-sheet .summary-leave{display:block;min-height:44px;margin:6px auto 0;padding:6px 16px;border:0;background:transparent;font:inherit;color:#695675;font-size:13px;cursor:pointer}
@@ -5332,11 +5384,16 @@ window.hugpetBook = (() => {
     for (const item of [...unique.values()].sort((a,b) => stamp(b)-stamp(a))) {
       if (stamp(item).getTime() > 1e12) entry(stamp(item)).touches.push(item);
     }
-    const date = new Date(reflection?.savedAt);
-    if (reflection?.finished && date.getTime() > 1e12) entry(date).summary = reflection;
+    for(const item of Array.isArray(reflection) ? reflection : [reflection]) {
+      const date = new Date(item?.savedAt);
+      if (!item?.finished || !(date.getTime()>1e12)) continue;
+      const record = entry(date);
+      record.summary ||= item;
+      (record.summaries ||= []).push(item);
+    }
     return days;
   }
-  function diary({touches,summary}) {
+  function diary({touches,summary,summaries}) {
     const lines = [];
     const first = touches.at(-1);
     if (first) {
@@ -5363,7 +5420,7 @@ window.hugpetBook = (() => {
           : last.action?.includes('抱') ? '后来你又抱了抱我。' : '后来我们又一起待了一会儿。');
       }
     }
-    if (summary) lines.push('我们还一起留了一份小结。想再看时，它就在这一天。');
+    if (summary) lines.push('我们还一起留下了'+(summaries?.length>1?summaries.length:'一')+'份小结。想再看时，就在这一天。');
     return lines.join('');
   }
   const ways = [
@@ -5408,6 +5465,59 @@ window.hugpetBook = (() => {
     return el;
   }
   const names = {calendar:'陪伴日历',diary:'诺诺的小日记',stars:'专属回忆',guide:'家庭陪伴建议',device:'设备管理',history:'全部回放',erase:'清除本机足迹？'};
+  names.summaries = '全部小结';
+  function summaryRows(item) {
+    return (item.happened
+      ? [['发生的事',item.happened],['还想说的',item.detail],['希望怎样',item.hoped],['想先试试',item.nextStep]]
+      : [['现在希望',item.answers?.[2]],['接下来想',item.answers?.[3]]])
+      .filter(([,value])=>typeof value==='string' && value.trim());
+  }
+  function prepareSave(notice) {
+    let previous, check, label;
+    function refresh() {
+      label?.remove();
+      previous = window.hugpetLoadReflection();
+      check = null;
+      if (!previous) return;
+      label = node(null,'label','');
+      label.className='summary-keep';
+      check = node(label,'input');
+      check.type='checkbox';
+      const words = node(label,'span');
+      node(words,'strong','','同时保留上一份小结');
+      const date = new Date(previous.savedAt);
+      const when = date.getTime()>1e12 ? (date.getMonth()+1)+'月'+date.getDate()+'日 '+time(date)+' · ' : '';
+      const tip = node(words,'small','',when+'不勾选会替换上一份');
+      check.onchange=()=>{tip.textContent=when+(check.checked?'两份都能在足迹里回看':'不勾选会替换上一份')};
+      notice.before(label);
+    }
+    refresh();
+    return draft=>{
+      const current=window.hugpetLoadReflection();
+      if (previous?.id!==current?.id || previous?.savedAt!==current?.savedAt) {
+        refresh();
+        notice.textContent='本机的小结有更新，请重新确认。';
+        return null;
+      }
+      const result=window.hugpetSaveReflection(draft,{expected:previous,keep:!!check?.checked});
+      if (!result) notice.textContent='没有保存成功。内容还在这里，请检查本机空间后重试。';
+      return result;
+    };
+  }
+  function mountSummaries(card) {
+    const total=window.hugpetSummaries().length;
+    const screen=card.closest('[data-testid="memories-screen"]');
+    const intro=screen?.querySelector('.page-title > p');
+    const count=window.hugpetLoadSamples().length;
+    if (intro) intro.textContent=count ? '本机保存 '+count+' 段触摸和 '+total+' 份对话小结。' : '本机已保存 '+total+' 份对话小结，还没有触摸记录。';
+    const badge=screen?.querySelector('[data-kind="talk"] small');
+    if(badge) badge.textContent=total+' 份小结';
+    let open=card.querySelector('.nb-all-notes');
+    if(total<2){open?.remove();return}
+    if(!open) open=button(card,'all-notes','',()=>openBook('summaries',open));
+    open.textContent='全部小结 · '+total+' 份';
+    open.setAttribute('aria-haspopup','dialog');
+  }
   function reviewChoices(draft,finish) {
     const leave = () => finish({finished:false,answers:[]});
     if (!draft.finished) return leave();
@@ -5424,19 +5534,15 @@ window.hugpetBook = (() => {
       node(card,'small','by',label);
       node(card,'p','',draft.answers[i]);
     }
-    node(body,'p','muted',window.hugpetLoadReflection()
-      ? '只保存上面两项，会替换足迹里的上一份小结。'
-      : '只保存上面两项。前两步的选择和聊天原文不会写入小结。');
+    node(body,'p','muted','只保存上面两项。前两步的选择和聊天原文不会写入小结。');
     const error = node(body,'p','warn');
+    const saveSummary = prepareSave(error);
     error.setAttribute('role','alert');
     const actions = node(body,'div','actions');
     button(actions,'link','回去改一改',edit).classList.add('nb-edit');
     button(actions,'primary','确认并留在本机',()=>{
-      const result = window.hugpetSaveReflection(draft);
-      if (!result) {
-        error.textContent = '没能保存到本机。请检查存储空间后重试。';
-        return;
-      }
+      const result = saveSummary(draft);
+      if (!result) return;
       sheet.close();
       finish(result);
     });
@@ -5464,8 +5570,9 @@ window.hugpetBook = (() => {
   }
   function openBook(page, source, resume = {}) {
     const touches = window.hugpetLoadSamples();
-    const saved = window.hugpetLoadReflection();
-    const days = timeline(touches,stars(),saved);
+    const summaries = window.hugpetSummaries();
+    const saved = summaries[0];
+    const days = timeline(touches,stars(),summaries);
     const keys = [...days.keys()].sort().reverse();
     const today = day(new Date());
     let selected = resume.selected || keys[0] || today;
@@ -5507,8 +5614,55 @@ window.hugpetBook = (() => {
       } else window.dispatchEvent(new CustomEvent('hugpet-archive-replay',{detail:item}));
       requestAnimationFrame(()=>document.querySelector('.touch-observation')?.scrollIntoView({block:'start'}));
     }
+    function summaryCard(root,item,latest,allowRemove) {
+      const card=node(root,'details','note');
+      const headline=node(card,'summary');
+      const text=node(headline,'span');
+      const date=new Date(item.savedAt);
+      node(text,'small','',date.getTime()>1e12 ? day(date)+'  '+precise(date) : '本机保存');
+      node(text,'strong','',item.happened ? (item.mode==='plan'?'一起想办法':'先听我说') : '希望和下一步');
+      const tag=node(headline,'b','tag',latest?'最近':'已保留');
+      if (latest) tag.classList.add('nb-latest');
+      const lines=node(card,'section','lines');
+      for (const [key,value] of summaryRows(item)) {
+        node(lines,'small','',key);
+        node(lines,'p','',value);
+      }
+      if (latest || !allowRemove) return;
+      const remove=button(card,'forget','从足迹移除',()=>{
+        remove.hidden=true;
+        const confirm=node(card,'section','confirm');
+        const warning=node(confirm,'p','warn','只移除这份小结，移除后无法恢复。诺诺的对话记忆会保留。');
+        warning.setAttribute('role','alert');
+        const row=node(confirm,'div','actions');
+        const cancel=button(row,'remove','取消',()=>{confirm.remove();remove.hidden=false;remove.focus()});
+        const accept=button(row,'remove','确认移除',()=>{
+          if(!window.hugpetRemoveKept(item)) {
+            warning.textContent='未能移除，请关闭后重新查看。';
+            return;
+          }
+          const target=card.nextElementSibling || card.previousElementSibling;
+          card.remove();
+          target?.querySelector('summary')?.focus({preventScroll:true});
+          const memory=document.querySelector('.reflection-memory');
+          if (memory) mountSummaries(memory);
+          title.textContent='全部小结 · '+window.hugpetSummaries().length+' 份';
+        });
+        accept.disabled=true;
+        setTimeout(()=>{accept.disabled=false},450);
+        cancel.focus();
+        confirm.scrollIntoView({block:'nearest'});
+      });
+      card.ontoggle=()=>{
+        if (!card.open) {card.querySelector('.nb-confirm')?.remove();remove.hidden=false}
+      };
+    }
     function entryList(root,record) {
-      if (record.summary) button(root,'entry',time(new Date(record.summary.savedAt))+'　查看对话小结',()=>{
+      if (record.summary && summaries.length>1) {
+        node(root,'h3','sub','对话小结 · '+record.summaries.length+' 份');
+        for(const item of record.summaries) summaryCard(root,item,item===saved,false);
+        if(record.touches.length) node(root,'h3','sub','触摸回放');
+      } else if (record.summary) button(root,'entry',time(new Date(record.summary.savedAt))+'　查看对话小结',()=>{
         const card = document.querySelector('.reflection-memory');
         if (card && !card.querySelector('.nb-browse')) button(card,'browse','',null);
         returnLink(card);
@@ -5524,10 +5678,15 @@ window.hugpetBook = (() => {
       node(root,'p','muted','还没有留下足迹。去摸摸诺诺头上的绒球吧。');
       button(root,'primary','去陪陪诺诺',()=>{ close(); document.querySelector('.bottom-nav .nav-item:first-child')?.click(); });
     }
+    if (page === 'summaries') {
+      title.textContent='全部小结 · '+summaries.length+' 份';
+      node(body,'p','muted','点开一份小结查看内容。已保留的小结可以单独从足迹移除。');
+      summaries.forEach((item,index)=>summaryCard(body,item,index===0,true));
+    }
     if (page === 'erase') {
       const card = node(body,'article','paper');
       node(card,'h3','sub','清除后无法恢复');
-      node(card,'p','muted','本机有 '+touches.length+' 段近期触摸、'+stars().length+' 段收藏和 '+(saved?.finished?1:0)+' 份对话小结。');
+      node(card,'p','muted','本机有 '+touches.length+' 段近期触摸、'+stars().length+' 段收藏和 '+summaries.length+' 份对话小结。');
       node(card,'p','muted','这些记录、今天的互动计数、本机语音片段和对话记忆都会清除。相伴天数、设备昵称和装扮会保留。');
       const row = node(body,'div','actions');
       const cancel = button(row,'primary','取消',close);
@@ -5598,7 +5757,7 @@ window.hugpetBook = (() => {
         content.replaceChildren();
         if (mode === 'calendar') calendar(content);
         else journal(content);
-        node(content,'p','muted','来自本机最近 24 段触摸、已收藏的互动和最近一份已保存的小结。');
+        node(content,'p','muted','来自本机最近 24 段触摸、已收藏的互动和保留的对话小结。');
         body.scrollTop = 0;
       }
       for (const mode of ['calendar','diary']) button(tabs,'tab',names[mode],()=>pick(mode)).dataset.mode=mode;
@@ -5656,7 +5815,7 @@ window.hugpetBook = (() => {
         const card = node(root,'article','paper');
         node(card,'small','by','诺诺写给你 · 根据足迹整理');
         node(card,'p','story',diary(days.get(selected)));
-        node(root,'h3','sub','回到这一天 · '+days.get(selected).touches.length+' 次触摸');
+        if(days.get(selected).touches.length) node(root,'h3','sub','回到这一天 · '+days.get(selected).touches.length+' 次触摸');
         entryList(root,days.get(selected));
       }
       pick(page);
@@ -5827,7 +5986,7 @@ window.hugpetBook = (() => {
     }
   }
   window.addEventListener('storage', e=>{ if(e.key===STAR_KEY) update(); if(e.key===DEVICE_KEY) labelDevice(); });
-  return { mount, identity, clear, replayData, reviewChoices, confirmClear:source=>openBook('erase',source) };
+  return { mount, identity, clear, replayData, reviewChoices, summaryRows, prepareSave, mountSummaries, confirmClear:source=>openBook('erase',source) };
 })();
 </script>
 

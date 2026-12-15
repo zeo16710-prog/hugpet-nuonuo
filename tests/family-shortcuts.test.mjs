@@ -96,3 +96,31 @@ test('older summaries hide abandoned fields without rewriting the stored record'
   assert.equal(window.hugpetLoadReflection().hoped,'');
   assert.equal(data.get(key),raw);
 });
+
+test('only explicitly retained, reviewed fields survive another save', () => {
+  const {window:w}=fixture();
+  const first=w.hugpetSaveReflection({finished:true,happened:'一起画画',detail:'画花',audioIds:['clip']});
+  const second=w.hugpetSaveReflection({finished:true,answers:['事件','感受','希望','下一步']},{expected:first,keep:true});
+  assert.equal(w.hugpetSummaries().length,2);
+  assert.equal(w.hugpetLoadReflection().kept,undefined);
+  assert.doesNotMatch(JSON.stringify(w.hugpetSummaries()),/clip|事件|感受|audioIds/);
+  assert.equal(w.hugpetSaveReflection({finished:true,happened:'晚到的确认'},{expected:first,keep:true}),null);
+  assert.equal(w.hugpetLoadReflection().id,second.id);
+  w.hugpetSaveReflection({finished:true,happened:'新的一天'});
+  const list=w.hugpetSummaries();
+  assert.deepEqual(Array.from(list,item=>item.happened),['新的一天','一起画画']);
+  assert.equal(w.hugpetRemoveKept(list[1]),true);
+  assert.equal(w.hugpetSummaries().length,1);
+  assert.equal(w.hugpetLoadReflection().happened,'新的一天');
+});
+
+test('an unsuccessful save or removal leaves both the archive and the latest untouched',()=>{
+  const {window:w,data}=fixture();
+  w.hugpetSaveReflection({finished:true,happened:'花'});
+  w.hugpetSaveReflection({finished:true,happened:'树'},{keep:true});
+  const original=JSON.stringify(w.hugpetSummaries());
+  data.set=()=>{throw Error('quota')};
+  assert.equal(w.hugpetSaveReflection({finished:true,happened:'湖'},{keep:true}),null);
+  assert.equal(w.hugpetRemoveKept(w.hugpetSummaries()[1]),false);
+  assert.equal(JSON.stringify(w.hugpetSummaries()),original);
+});
