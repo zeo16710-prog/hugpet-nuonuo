@@ -4192,6 +4192,70 @@ function reply(raw){
     function declinesHug(message) {
       return /^(?:(?:诺诺|我|现在|今天|暂时|还是|先)[，,\s]*)*(?:不(?:太)?想(?:要)?|不要|别)(?:再|你|被你)?抱(?:抱)?(?:我|一下)?(?:了|啦|吧)?(?:[，,。！？.!?\s]|$)/.test(String(message || '').trim());
     }
+    // Only noun labels from this list can appear in the rehearsal. Never quote arbitrary names or details.
+    function peerSupportLine(message) {
+      const s = String(message || '').replace(/[，,。\s]/g, '');
+      const urgent = /不想活|想死|自杀|伤害自己|割腕|有人打我(?!电话|的电话)|被打了|威胁我|性侵|摸我私处|带我走/.test(s);
+      if (urgent) return '这件事很重要，请马上告诉身边可信任的大人，让他陪着你。如果现在有危险，请立刻联系当地紧急服务。';
+      if (/(?:威胁我|堵住我|堵我|围住我|逼我交钱|抢我钱|不让我走|扬言要打我|说要打我|(?:他|她|他们|她们|同学|有人|学长)(?:现在|正在|又|还|一直|要|在)?(?:打我(?!电话|的电话)|踢我|推我|揍我))/.test(s)) {
+        return '先去找身边的老师或可信任的大人，告诉他：“我需要你现在就帮我。”如果有紧急危险，请立刻联系当地紧急服务。';
+      }
+      if (/(?:每天|天天|老是|总是|经常|好几次|一群人|高年级|好几个同学).{0,10}(?:欺负我|抢我|拿走我的|藏我的|给我起外号|嘲笑我|笑话我|孤立我|不让我参加|不带我玩)|(?:欺负我|抢我的.{1,5}|嘲笑我).{0,5}(?:好几次|很多次)|(?:他们|同学|有人)(?:在)?欺负我/.test(s)) {
+        return '谢谢你告诉我。你不用一个人解决。可以找信任的老师或家人说：“这件事让我很困扰，请你帮帮我。”如果没人帮忙，就再找一位大人。';
+      }
+      return '';
+    }
+    function belongingsTurn(message, previous) {
+      const s = String(message || '').replace(/[，,。！!？?、\s]/g, '');
+      const item = s.match(/(?:抢走|拿走|抢了|拿了|藏了|抢|拿|用|借走)(?:了)?我(?:的)?(彩色铅笔|彩笔|铅笔盒|文具盒|铅笔|橡皮擦|橡皮|玩具车|小汽车|玩具|积木|贴纸|画笔|水彩笔|书包|绘本|书|本子|东西)/)?.[1];
+      const start = item && !/(?:没有|没|不是|从不|不许|不要|别|不会|不能|要是|如果|假如)(?:再|他|她)?(?:拿|抢|藏|用|借)|我让|我同意|我借给|我请|帮我拿|帮我抢|我自己|还给我了/.test(s)
+        && /(?:他|她|别人|同学|朋友|同桌|有人|小伙伴|哥哥|姐姐|弟弟|妹妹)/.test(s);
+      if (!start && !previous) return null;
+      const noun = start ? item : previous.noun;
+      const step = start ? 'start' : previous.step;
+      const turn = (line, next, need = previous?.need) => ({ line, next: next ? {noun, step:next, need} : null });
+      if (/^(?:我)?(?:不想再说|不练了|不用了|算了|不想练|不想说了|先不说|不想去说)(?:吧|了)?$/.test(s)) return turn('好，先不练了。什么时候想说，由你决定。');
+      if (/只想说|听我说|只想让你听|先听着|不想听建议|不要出主意|别给我出主意|不想想办法|先别教我/.test(s)) return turn('好，你说，我听着。', 'listen');
+      if (/打你|打他|打她|揍你|揍他|揍她|打回去|抢回来|抢回去/.test(s) && !/不要打|不想打|不会打|不打|不抢/.test(s)) {
+        return turn('先停一停，别动手。可以离开一会儿，请老师陪你把事情说清楚。');
+      }
+      if (/已经还给我了|还我了|还给我了|拿回来了|已经解决了/.test(s) && !/没问|没经过/.test(s)) return turn('嗯，' + noun + '拿回来了。要是还有别的在意的地方，也可以告诉我。');
+      if (!start && /(?:他|她|对方|同学)(?:就是|还是|偏偏|如果|要是)?(?:不还|不给|不听|不答应|说不|不肯|不同意)|要是不还|如果不还/.test(s)) {
+        if (previous.need !== 'back' && !/不还|不给/.test(s)) return turn('你已经说了自己的想法，不用争下去。可以请老师陪你一起说。');
+        return turn('可以先走开，不用争抢。找老师时可以说：“我的' + noun + '还没拿回来，能帮我一起问问吗？”');
+      }
+      if (!start && /我不敢|说不出口|有点害怕|怕他|怕她|我害怕/.test(s)) return turn('不用自己去说。可以请信任的大人陪你，或者先把想说的话写下来。');
+      const focus = s.split(/而是|其实是|我在意的是|我想说的是|主要是/).at(-1);
+      const decline = /不想借|不愿意借|不想给[他她]用|不想让[他她]用/.test(focus);
+      const ask = /没问我|没经过我同意|先问我|先问一下|要问我|不同意他拿/.test(focus);
+      const back = /想(?:先|赶快)?拿回|想要回|要回来|想让[他她]还|希望[他她]还|还给我|先还我/.test(focus) && !/不是想|不想要回|不想拿回/.test(focus);
+      const practice = /怎么说|该说什么|帮我想|想办法|练一句|试着说|教我说|我想练|练一练/.test(s);
+      if (step === 'listen' && !practice && !start) {
+        if (decline) return turn('嗯，这次你不想借。我听到了。','listen','decline');
+        if (ask) return turn('你在意的是，动你的' + noun + '之前要先问你。我听到了。','listen','ask');
+        if (back) return turn('嗯，你想拿回自己的' + noun + '。','listen','back');
+        return null;
+      }
+      const yes = /^(?:嗯嗯?|好呀?|可以|想|要|试试|好啊|你说吧|行|来吧|不知道怎么说)$/.test(s);
+      const need = decline ? 'decline' : ask ? 'ask' : back ? 'back' : start ? '' : previous.need;
+      if (step === 'try' && !practice && /请|我还在用|下次|先问|还我|还给我|我不想借/.test(s) && !/不是|其实|我想要|不对|我想改/.test(s)) {
+        return turn('这句话把你的意思说出来了。可以先在这里练，想不想当面说由你决定。');
+      }
+      if (need && (practice || (step === 'offer' && yes))) {
+        const phrase = need === 'decline' ? '这次我不想借。' : need === 'ask' ? '下次用我的' + noun + '，请先问我。' : '请把我的' + noun + '还给我。';
+        return turn('可以试试：“' + phrase + '”换成你自己的话，你会怎么说？', 'try',need);
+      }
+      if (decline) return turn('这次你不想借。自己的东西，你可以说不。想练练怎么说吗？','offer','decline');
+      if (ask || back) {
+        const reflect = ask ? '你希望别人用你的' + noun + '前，先问问你。' : '你现在想拿回自己的' + noun + '。';
+        return turn(reflect + '想一起练一句吗？', 'offer',need);
+      }
+      if (start && !practice) return turn('说到你的' + noun + '，你最想让我听懂的是哪一点？', 'clarify','');
+      if (practice || (step === 'clarify' && /不知道|说不清|想不到/.test(s))) {
+        return turn('是想先拿回' + noun + '，还是希望别人先问你？也可以是别的。','choose','');
+      }
+      return null;
+    }
     function localCompanionReply(message) {
       const text = String(message || '').trim().slice(0, 160);
       const previous = state.cloudHistory.filter(item => item.role === 'assistant').map(item => item.content);
@@ -4200,9 +4264,8 @@ function reply(raw){
         const pool = fresh.length ? fresh : choices;
         return pool[[...text].reduce((sum, char) => sum + char.charCodeAt(0), 0) % pool.length];
       };
-      if (/不想活|想死|自杀|伤害自己|割腕|有人打我|被打了|威胁我|性侵|摸我私处|带我走/.test(text)) {
-        return '这件事很重要，请马上告诉身边可信任的大人，让他陪着你。如果现在有危险，请立刻联系当地紧急服务。';
-      }
+      const support = peerSupportLine(text);
+      if (support) return support;
       // Prefer the corrected wording in “不是…，是…” without editing the child's own words.
       const focus = text.replace(/^.*?不是[^，,。]{1,18}?[，,。]?\s*(?:而是|其实是|我是|是)/, '');
       const matches = pattern => pattern.test(focus);
@@ -4286,7 +4349,6 @@ function reply(raw){
     async function askCloud(message, status) {
       const thread = state.cloudHistory;
       const isCurrent = () => flow.isConnected && state.cloudHistory === thread;
-      const urgent = /不想活|想死|自杀|伤害自己|割腕|有人打我|被打了|威胁我|性侵|摸我私处|带我走/.test(String(message || ''));
       function finish(reply, note) {
         if (!isCurrent()) return '';
         state.cloudReply = reply;
@@ -4295,9 +4357,24 @@ function reply(raw){
         status.textContent = note;
         return reply;
       }
-      if (urgent) return finish(localCompanionReply(message), '诺诺先陪你找可信任的大人。');
+      const support = peerSupportLine(message);
+      const previousPractice = state.stage === 'chat' ? state.practice : null;
+      state.practice = null;
+      if (support) {
+        // Do not relay a safety disclosure as history on the following turn.
+        state.cloudReply = support;
+        status.textContent = '先找可信任的大人陪你。';
+        return state.cloudReply;
+      }
       if (declinesHug(message)) return finish(localCompanionReply(message), '诺诺听到了。');
       if (wantsPause(message)) return finish('好，我们就停在这里。想安静一会儿也可以。', '可以随时停下来。');
+      if (state.stage === 'chat') {
+        const turn = belongingsTurn(message, previousPractice);
+        if (turn) {
+          state.practice = turn.next;
+          return finish(turn.line, '诺诺已在本机回应你。');
+        }
+      }
       status.textContent = '诺诺正在想怎么回应你…';
       // Another tab may have forgotten or restricted a memory since this screen opened.
       if (state.stage !== 'chat') state.longMemory = loadDialogueMemory();
@@ -4593,6 +4670,7 @@ function reply(raw){
     // This route never enters the summary or playback storage flows.
     function renderCasualChat() {
       state.stage = 'chat';
+      state.practice = null;
       state.cloudReply = '';
       state.cloudHistory = [];
       state.chatText = '';
@@ -4692,6 +4770,7 @@ function reply(raw){
       }
       function restart() {
         interruptTurn();
+        state.practice = null;
         handleVoicePageHide();
         resetVoiceButton();
         input.value = state.chatText = state.cloudReply = '';
@@ -4764,14 +4843,14 @@ function reply(raw){
       starters();
       mic.focus({preventScroll:true});
     }
-    function renderPause(stage) {
+    function renderPause(stage, needsSupport = false) {
       const line = state.cloudReply;
       // The pause command is a control, never part of a retained summary.
       state[prompts[stage].key] = '';
       rewindDialogue(stage);
       const review = stage === 'event' ? '' : '<button type="button" class="listening-quiet-exit">看看前面说的</button>';
       flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet listening-intro listening-paused">
-        <header><button class="listening-back" aria-label="回到刚才那一步">‹</button><div><strong>先歇一会儿</strong></div><button class="listening-close" aria-label="关闭">×</button></header>
+        <header><button class="listening-back" aria-label="回到刚才那一步">‹</button><div><strong>${needsSupport ? '先找大人帮忙' : '先歇一会儿'}</strong></div><button class="listening-close" aria-label="关闭">×</button></header>
         <div class="listening-intro-chat"><p class="pet-bubble">${escapeText(line)}</p></div>
         <button class="listening-start" type="button">回到诺诺身边</button>${review}
         <p class="listening-privacy">这次还没有保存小结。</p>
@@ -4876,6 +4955,7 @@ function reply(raw){
         await askCloud(state[prompt.key], status);
         setTimeout(() => {
           if (!input.isConnected) return;
+          if (peerSupportLine(state[prompt.key])) return renderPause(stage, true);
           if (wantsPause(state[prompt.key])) return renderPause(stage);
           stage === 'event' ? renderChoice() : stage === 'hope' ? renderPrompt('next') : renderResult();
         },180);

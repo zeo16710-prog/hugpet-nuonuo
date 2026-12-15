@@ -25,6 +25,71 @@ function dialog(overrides = {}) {
     + '({state, rewindDialogue, localCompanionReply, wantsPause, interruptChatTurn, send: m => askCloud(m, {})})', env);
 }
 
+test('a child can correct the point of a disagreement and rehearse in their own words', async () => {
+  let requests = 0;
+  const chat = dialog({fetch: async () => {requests++; throw Error('offline');}});
+  chat.state.stage = 'chat';
+  const lines = [];
+  for (const text of ['同桌拿了我的彩笔','我想拿回来','不是，我在意的是他没问我','好呀','下次要先问我']) {
+    lines.push(await chat.send(text));
+  }
+  assert.match(lines[0], /彩笔.*哪一点/);
+  assert.match(lines[1], /拿回/);
+  assert.match(lines[2], /先问/);
+  assert.match(lines[3], /用我的彩笔，请先问我/);
+  assert.doesNotMatch(lines[3], /还给我/);
+  assert.match(lines[4], /由你决定/);
+  assert.ok(lines.every(line => (line.match(/[？?]/g) || []).length <= 1));
+  assert.equal(requests, 0);
+  assert.equal(chat.state.practice, null);
+});
+
+test('rehearsal stays optional and separates asking first, refusing and wanting an item back', async () => {
+  const chat = dialog();
+  chat.state.stage = 'chat';
+  chat.state.deviceOnly = true;
+  await chat.send('同学拿走了我的小汽车');
+  assert.match(await chat.send('只想让你听我说'), /我听着/);
+  assert.doesNotMatch(await chat.send('我不想借'), /练|？/);
+  assert.match(await chat.send('怎么说'), /这次我不想借/);
+  assert.match(await chat.send('不练了'), /先不练/);
+  await chat.send('他抢了我的橡皮');
+  await chat.send('我想要回来');
+  assert.match(await chat.send('嗯'), /请把我的橡皮还给我/);
+  assert.match(await chat.send('他还是不还怎么办'), /老师/);
+  await chat.send('同桌拿了我的橡皮');
+  await chat.send('先听我说');
+  assert.doesNotMatch(await chat.send('我想先拿回来'), /练|？/);
+  assert.match(await chat.send('教我说'), /请把我的橡皮还给我/);
+  assert.match(await chat.send('请还给我，不然我打你'), /别动手/);
+  await chat.send('朋友拿了我的贴纸');
+  assert.match(await chat.send('我不敢说'), /不用自己/);
+  assert.doesNotMatch(await chat.send('他没有拿我的书包'), /你的书包/);
+  assert.match(await chat.send('讲个故事'), /扣子/);
+  assert.match(await chat.send('然后呢'), /云朵/);
+});
+
+test('a safety disclosure interrupts rehearsal and is not attached to a later request', async () => {
+  const calls = [];
+  const chat = dialog({fetch: async (_,options) => {
+    calls.push(JSON.parse(options.body));
+    return {ok:true,json:async () => ({reply:'我听到了。'})};
+  }});
+  chat.state.stage = 'chat';
+  await chat.send('他抢了我的文具盒');
+  for (const text of ['他们天天抢我的文具盒','高年级同学经常给我起外号','他们围住我不让我走','他要打我','有人打我']) {
+    const line = await chat.send(text);
+    assert.match(line, /大人|老师/);
+    assert.doesNotMatch(line, /道歉|和好|一起练/);
+    assert.equal(chat.state.practice, null);
+  }
+  assert.equal(calls.length, 0);
+  await chat.send('今天想听故事');
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(JSON.stringify(calls), /天天|围住|外号|打我/);
+  assert.doesNotMatch(await chat.send('有人打我电话'), /紧急服务/);
+});
+
 test('spoken negation, corrections and resolutions do not trigger the opposite emotion', () => {
   const reply = dialog().localCompanionReply;
   for (const text of ['我不喜欢这样', '我没赢', '我不太开心', '我没被表扬']) {
