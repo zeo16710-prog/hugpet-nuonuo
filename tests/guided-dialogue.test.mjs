@@ -136,3 +136,48 @@ test('device prompts use only known stages and respect listening mode', () => {
   assert.match(instruction('hope'), /愿望/);
   assert.equal(instruction('unexpected'), instruction(undefined));
 });
+
+test('casual chats can follow a story and switch to a color game without a model', async () => {
+  const chat = dialog();
+  chat.state.stage = 'chat';
+  chat.state.deviceOnly = true;
+  assert.match(await chat.send('讲个故事'), /扣子/);
+  assert.match(await chat.send('然后呢？'), /云朵/);
+  assert.match(await chat.send('继续'), /月牙/);
+  assert.match(await chat.send('后来呢'), /取个名字/);
+  assert.match(await chat.send('叫小白吧'), /新名字/);
+  assert.match(await chat.send('陪我玩'), /黄色/);
+  assert.match(await chat.send('香蕉'), /你出题/);
+  assert.match(await chat.send('蓝色'), /天空/);
+  assert.equal(chat.state.cloudHistory.length, 8);
+  assert.match(await chat.send('不想说了'), /停在这里/);
+});
+
+test('casual cloud context contains only turns from this topic, never saved summaries', async () => {
+  const calls = [];
+  const chat = dialog({fetch: async (_, options) => {
+    calls.push(JSON.parse(options.body));
+    return {ok: true, json: async () => ({reply: '合成回答' + calls.length})};
+  }});
+  chat.state.stage = 'chat';
+  chat.state.longMemory = [{summary: '旧小结'}];
+  for (let i = 0; i < 6; i++) await chat.send('合成消息' + i);
+  assert.deepEqual(calls[0].history, []);
+  assert.equal(calls.at(-1).history.length, 6);
+  assert.doesNotMatch(JSON.stringify(calls), /旧小结/);
+  chat.state.cloudHistory = [];
+  await chat.send('新主题');
+  assert.deepEqual(calls.at(-1).history, []);
+});
+
+test('late replies cannot enter a new conversation in the same dialog', async () => {
+  let finish;
+  const chat = dialog({fetch: () => new Promise(resolve => {finish = resolve;})});
+  chat.state.stage = 'chat';
+  const pending = chat.send('还在等待');
+  chat.state.cloudHistory = [];
+  chat.state.stage = 'event';
+  finish({ok:true, json: async () => ({reply:'迟到的内容'})});
+  assert.equal(await pending, '');
+  assert.equal(chat.state.cloudHistory.length, 0);
+});

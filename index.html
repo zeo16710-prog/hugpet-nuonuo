@@ -3996,6 +3996,10 @@ function reply(raw){
     function close() {
       activeChat?.abort();
       handleVoicePageHide();
+      if (state.stage === 'chat') {
+        state.cloudHistory = [];
+        state.chatText = state.cloudReply = '';
+      }
       window.speechSynthesis?.cancel();
       window.removeEventListener('pagehide', handleVoicePageHide);
       document.removeEventListener('visibilitychange', handleVoiceVisibility);
@@ -4109,7 +4113,7 @@ function reply(raw){
           reject: () => { clearTimeout(timeout); resolve(''); }
         });
         try {
-          localAI.worker.postMessage({ type: 'chat', id, message, history: state.cloudHistory.slice(-8), memory: state.longMemory.slice(-4), profile: localAI.profile || savedLocalProfile(), stage: state.stage });
+          localAI.worker.postMessage({ type: 'chat', id, message, history: state.cloudHistory.slice(-8), memory: state.stage === 'chat' ? [] : state.longMemory.slice(-4), profile: localAI.profile || savedLocalProfile(), stage: state.stage });
         } catch { localAI.worker.onerror(); }
       });
     }
@@ -4125,7 +4129,7 @@ function reply(raw){
       const recommended = recommendedLocalProfile(), modelLabel = recommended === 'enhanced' ? '电脑增强版（约 1.8 GB）' : '手机轻量版（数百 MB）';
       const localModel = canRunLocalAI() ? `<section class="local-model-card" data-ready="${localAI.ready}"><strong>免费本机智能模型（可选）</strong><p>已按设备推荐：${modelLabel}。首次启用需下载，建议使用 Wi‑Fi。</p><button class="local-model-enable" type="button">${localAI.ready ? '本机智能模型已准备好' : localAI.loading ? '正在准备，请保持页面打开…' : '启用推荐的本机模型'}</button><span class="local-model-status" aria-live="polite">${escapeText(localAI.status || '只想用简短本机回应时，无需下载。')}</span></section>` : '';
       const memoryNote = state.longMemory.length ? `<p class="listening-memory-note">本机有 ${state.longMemory.length} 份你确认过的对话记忆。</p>` : '';
-      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet listening-intro"><header><span></span><div><small>和诺诺说说</small><strong>你说，我先听</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-intro-chat"><p class="pet-bubble">从刚刚发生的事说起。</p><p class="child-bubble">说完后，可以继续说，或一起想办法。</p></div>${memoryNote}<button class="listening-start" type="button">开始说给诺诺听</button><label class="reply-mode"><input type="checkbox" aria-label="只在本机生成回复" aria-describedby="reply-mode-help"><span><strong>只在本机生成回复</strong><small id="reply-mode-help" aria-live="polite"></small></span></label>${localModel}<button class="listening-quiet-exit" type="button">今天只想安静待着</button><p class="listening-privacy">语音识别和朗读可能使用联网服务。只有你确认的小结才会留下。</p></div>`;
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet listening-intro"><header><span></span><div><small>和诺诺说说</small><strong>你说，我先听</strong></div><button class="listening-close" aria-label="关闭">×</button></header><div class="listening-intro-chat"><p class="pet-bubble">从刚刚发生的事说起。</p><p class="child-bubble">说完后，可以继续说，或一起想办法。</p></div>${memoryNote}<button class="listening-start" type="button">开始说给诺诺听</button><button type="button" class="casual-open"><strong>随便聊聊</strong><span>可以接着聊，不留足迹</span><b aria-hidden="true">›</b></button><label class="reply-mode"><input type="checkbox" aria-label="只在本机生成回复" aria-describedby="reply-mode-help"><span><strong>只在本机生成回复</strong><small id="reply-mode-help" aria-live="polite"></small></span></label>${localModel}<button class="listening-quiet-exit" type="button">今天只想安静待着</button><p class="listening-privacy">语音识别和朗读可能使用联网服务。只有你确认的小结才会留下。</p></div>`;
       flow.querySelector('.listening-close').onclick = close;
       flow.querySelector('.listening-quiet-exit').onclick = close;
       showReplyMode();
@@ -4134,6 +4138,7 @@ function reply(raw){
         resumeApprovedModel();
       };
       flow.querySelector('.listening-start').onclick = () => renderPrompt('event');
+      flow.querySelector('.casual-open').onclick = renderCasualChat;
       const localButton = flow.querySelector('.local-model-enable');
       if (localButton) localButton.onclick = async () => {
         const profile = recommendedLocalProfile();
@@ -4199,6 +4204,42 @@ function reply(raw){
       if (matches(/害怕|吓人|担心|紧张|不敢/)) return pick(['我听见你的担心了。我在这里陪你慢慢说。','心里紧张的时候，说慢一点、停一停都可以。']);
       if (matches(/难过|伤心|委屈|哭|不开心|失落/)) return pick(['这件事让你很不好受。我在这儿陪你。','难受的时候不用急着把话说完，我会听。']);
       if (matches(/生气|气死|讨厌|烦死|发火/)) return pick(['你真的很在意这件事。生气也可以说出来。','嗯，我听见了。你不用马上就消气。']);
+      if (state.stage === 'chat') {
+        const last = previous.at(-1) || '';
+        const words = focus.replace(/[，,。！？！~～!?\s]/g,'').replace(/^诺诺/,'');
+        if (/^(你好呀?|哈喽|嗨|在吗|在不在|你好啊|早上好|下午好|晚上好|早安)?$/.test(words)) {
+          return pick(['我在呀。今天想聊点什么？','嗨，我是诺诺。想听个小故事，还是说说你那边的事？']);
+        }
+        if (/你是谁|叫什么名字|你叫什么/.test(words)) return '我是诺诺，头顶有两颗小绒球的陪伴玩偶。';
+        if (/^(?:谢谢你?|多谢)(?:啦|呀|诺诺)?$/.test(words)) return '不客气呀，很开心能陪你说说话。';
+        if (/^(晚安|要睡了|我要睡觉了|再见|拜拜)(?:啦|呀|诺诺)?$/.test(words)) return '好呀，下次见。愿你做个软绵绵的梦。';
+        if (/^(?:好呀?|嗯嗯?|然后呢|后来呢|接下来呢|再讲一点|接着讲|继续讲?|继续说|接着说|好啊|我想听|想听)$/.test(words)) {
+          if (last.includes('月亮掉了一颗扣子')) return '小兔把扣子放在荷叶上，托晚风送上天。可风打了个喷嚏，扣子滚进了云朵里！';
+          if (last.includes('扣子滚进了云朵')) return '云朵轻轻一抖，扣子落回月亮的衣领上。月亮弯腰道谢，弯呀弯，就成了月牙。';
+          if (last.includes('弯呀弯')) return '故事讲完啦。要不要给这只帮了忙的小兔取个名字？';
+          if (last.includes('想听个小故事')) return '夜里，月亮掉了一颗扣子。小兔在草丛里捡到它，发现它会发光。';
+        }
+        if (last.includes('给这只帮了忙的小兔取个名字') && /^(?:叫|就叫|取名|我想叫|它叫)/.test(words)) {
+          return '小兔听见了新名字，耳朵一竖，朝你蹦了两步。这个故事，是我们俩一起讲完的。';
+        }
+        if (last.includes('你身边有什么是黄色的')) {
+          if (/香蕉|柠檬|向日葵|小黄鸭|蛋黄|芒果|玉米/.test(words)) return '找到了！轮到你出题啦，你选个颜色，我来想一样东西。';
+          if (/没有|找不到|不知道/.test(words)) return '想不到也没关系，我想到一只黄色的小鸭子。你选个颜色，我来想一样东西。';
+        }
+        if (/^(?:我想听|想听|我想|请你|可以|能不能|你能|你可以|给我|你给我|好呀)*(?:给我)?(?:讲|说|听|来)?(?:一个|个|一段)?(?:睡前|小兔|小)?故事(?:吧|吗|呀)?$/.test(words)) {
+          return '夜里，月亮掉了一颗扣子。小兔在草丛里捡到它，发现它会发光。';
+        }
+        if (/^(你喜欢什么颜色|你最喜欢什么颜色|你喜欢哪种颜色)$/.test(words)) return '我喜欢淡淡的紫色，就像我头上那颗小绒球。你呢？';
+        const color = words.match(/^(?:我|我也|我最)?(?:喜欢|选)?(红|橙|黄|绿|蓝|紫|白|粉|黑|粉红|天蓝|浅蓝|淡紫)色$/);
+        if (color && last.includes('我来想一样东西')) {
+          const objects = {红:'一颗草莓',橙:'一个橘子',黄:'一弯香蕉',绿:'一片荷叶',蓝:'晴天的天空',紫:'一串葡萄',白:'一朵云',粉:'一朵桃花',黑:'一只小黑猫',粉红:'一朵桃花',天蓝:'晴天的天空',浅蓝:'雨后的天空',淡紫:'我的小绒球'};
+          return color[1] + '色！我想到' + objects[color[1]] + '。再来一个颜色，我来想一样东西。';
+        }
+        if (color && /色|绒球/.test(last)) return color[1] + '色呀。如果给小兔画一条围巾，就用这个颜色吧。';
+        if (/^(?:我们)?(?:玩什么|好无聊|有点无聊|我好无聊|我很无聊|陪我玩吧?)$/.test(words)) {
+          return '一起找颜色吧！我先选黄色。你身边有什么是黄色的？';
+        }
+      }
       if (state.stage === 'hope') {
         if (matches(/道歉|对不起/)) return '把这句心里话说出来，也许需要一点勇气。';
         if (matches(/听我|听完|不要打断/)) return '你希望能把话说完，让对方好好听一听。';
@@ -4223,9 +4264,11 @@ function reply(raw){
     }
     let activeChat = null;
     async function askCloud(message, status) {
+      const thread = state.cloudHistory;
+      const isCurrent = () => flow.isConnected && state.cloudHistory === thread;
       const urgent = /不想活|想死|自杀|伤害自己|割腕|有人打我|被打了|威胁我|性侵|摸我私处|带我走/.test(String(message || ''));
       function finish(reply, note) {
-        if (!flow.isConnected) return '';
+        if (!isCurrent()) return '';
         state.cloudReply = reply;
         state.cloudHistory.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
         state.cloudHistory = state.cloudHistory.slice(-8);
@@ -4240,7 +4283,7 @@ function reply(raw){
         if (localAIEnabled() && localAI.ready) {
           try { localReply = safeModelReply(await askLocalAI(message)); } catch {}
         }
-        if (!flow.isConnected) return '';
+        if (!isCurrent()) return '';
         return finish(localReply || localCompanionReply(message),
           localReply ? '本机模型已回应。' : '诺诺已在本机回应你。');
       }
@@ -4251,7 +4294,7 @@ function reply(raw){
       activeChat = controller;
       const timeout = setTimeout(() => controller.abort(), 8500);
       try {
-        const remembered = state.longMemory.slice(-3).filter(item => item && !item.deviceOnly).map(item => item.summary).filter(Boolean).join('；').slice(0, 280);
+        const remembered = state.stage === 'chat' ? '' : state.longMemory.slice(-3).filter(item => item && !item.deviceOnly).map(item => item.summary).filter(Boolean).join('；').slice(0, 280);
         const requestHistory = [...(remembered ? [{ role: 'user', content: `我以前主动确认留下过这些记录，仅在与现在有关时再提：${remembered}` }] : []), ...state.cloudHistory.slice(-6)];
         const response = await fetch(endpoint, {
           method: 'POST',
@@ -4265,7 +4308,7 @@ function reply(raw){
         if (!reply) throw new Error('invalid_cloud_reply');
         return finish(reply, '诺诺听到了。');
       } catch {
-        if (!flow.isConnected) return '';
+        if (!isCurrent()) return '';
         const modelReply = safeModelReply(await askLocalAI(message));
         return finish(modelReply || localCompanionReply(message), modelReply
           ? '云端暂时没连上，诺诺正在用本机智能模型回应。'
@@ -4503,6 +4546,156 @@ function reply(raw){
       };
       try { window.speechSynthesis?.cancel(); recognition.start(); }
       catch { activeRecognition = null; showVoiceKeyboard(input, status, '麦克风暂时不能使用，可以改用键盘。'); }
+    }
+    // Only the in-memory conversation window is shared with the reply engine.
+    // This route never enters the summary or playback storage flows.
+    function renderCasualChat() {
+      state.stage = 'chat';
+      state.cloudReply = '';
+      state.cloudHistory = [];
+      state.chatText = '';
+      flow.innerHTML = `<div class="listening-sheet listening-dialogue-sheet casual-sheet">
+        <header><button class="listening-back" aria-label="返回说说今天">‹</button>
+          <div><small>随便聊聊</small><strong>诺诺在听</strong></div>
+          <button class="listening-close" aria-label="关闭">×</button>
+        </header>
+        <p class="casual-mode">${state.deviceOnly ? '本机回复' : '允许云端回复'} · 只显示最近 4 轮，不存入足迹</p>
+        <div class="listening-conversation" role="log" tabindex="0" aria-label="这次聊天"></div>
+        <div class="casual-tools">
+          <button type="button" class="casual-topic" aria-label="换个话题，清空当前聊天">换个话题</button>
+          <button type="button" class="casual-audio">静音</button>
+          <button type="button" class="listening-replay">再听一遍</button>
+        </div>
+        <button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>${voiceHint()}</small></button>
+        <p class="listening-status" role="status"></p>
+        <div class="listening-input"><textarea rows="1" maxlength="160" aria-label="想和诺诺聊什么" placeholder="也可以打字说"></textarea>
+          <button type="button" aria-label="发送文字">发送</button>
+        </div>
+        <p class="listening-privacy">不读取以前的小结。开麦和朗读可能使用联网服务。</p>
+      </div>`;
+      const find = selector => flow.querySelector(selector);
+      const log = find('[role="log"]');
+      const mic = find('.listening-voice-button');
+      const input = find('textarea');
+      const send = find('.listening-input button');
+      const status = find('.listening-status');
+      const topic = find('.casual-topic');
+      const replay = find('.listening-replay');
+      const audio = find('.casual-audio');
+      let readAloud = true;
+      try { readAloud = localStorage.getItem('hugpet.chatSound') !== 'off'; } catch {}
+      function updateAudio() {
+        audio.textContent = readAloud ? '静音' : '开声音';
+        audio.setAttribute('aria-label', readAloud ? '关闭自动朗读' : '开启自动朗读');
+      }
+      if (!window.speechSynthesis) audio.hidden = replay.hidden = true;
+      updateAudio();
+      audio.onclick = () => {
+        readAloud = !readAloud;
+        if (!readAloud) window.speechSynthesis?.cancel();
+        updateAudio();
+      };
+      let lastLine = '嗨，我在。想聊点什么？';
+      let busy = false;
+      function starters() {
+        const portrait = document.createElement('img');
+        portrait.className = 'casual-portrait';
+        portrait.alt = '';
+        portrait.src = './assets/hugpet-pure-front-anchor-clean-v23.png?v=full-iris-edge-coverage-v74';
+        portrait.onerror = () => portrait.remove();
+        log.prepend(portrait);
+        const row = document.createElement('div');
+        row.className = 'casual-starters';
+        for (const phrase of ['讲个故事', '陪我玩', '你喜欢什么颜色']) {
+          const example = document.createElement('button');
+          example.type = 'button';
+          example.textContent = phrase;
+          example.onclick = () => {
+            if (input.value.trim() || hasVoiceActivity()) {
+              status.textContent = '先说完或发送刚才那句话吧。';
+              return;
+            }
+            advance(phrase);
+          };
+          row.append(example);
+        }
+        log.append(row);
+      }
+      function bubble(role, text) {
+        const node = document.createElement('p');
+        node.className = role === 'user' ? 'child-bubble' : 'pet-bubble';
+        node.textContent = text;
+        log.append(node);
+        while (log.childElementCount > 8) log.firstElementChild.remove();
+        log.scrollTop = log.scrollHeight;
+      }
+      function restart() {
+        if (busy) return;
+        handleVoicePageHide();
+        resetVoiceButton();
+        input.value = state.chatText = state.cloudReply = '';
+        state.cloudHistory = [];
+        status.textContent = '';
+        log.replaceChildren();
+        lastLine = '好呀，刚才的话就聊到这儿。我们换个话题。';
+        bubble('assistant', lastLine);
+        starters();
+        if (readAloud) speakListeningLine(lastLine);
+      }
+      async function advance(value) {
+        if (busy || !input.isConnected) return;
+        const text = value.trim().slice(0, 160);
+        if (!text) { status.textContent = '可以打几个字，或者点上面的话筒。'; return; }
+        handleVoicePageHide();
+        window.speechSynthesis?.cancel();
+        input.value = state.chatText = '';
+        if (/^(?:诺诺[，, ]*)?(?:我们)?(?:换个话题|换一个话题|聊点别的|重新聊)(?:吧|啦)?[。！？.!?]*$/.test(text)) return restart();
+        busy = true;
+        log.querySelector('.casual-portrait')?.remove();
+        log.querySelector('.casual-starters')?.remove();
+        input.disabled = send.disabled = topic.disabled = replay.disabled = mic.disabled = true;
+        mic.querySelector('strong').textContent = '诺诺听到了';
+        mic.querySelector('small').textContent = '正在准备回应';
+        bubble('user', text);
+        const reply = await askCloud(text, status);
+        if (!input.isConnected) return;
+        busy = false;
+        input.disabled = send.disabled = topic.disabled = replay.disabled = false;
+        resetVoiceButton();
+        lastLine = reply;
+        bubble('assistant', reply);
+        if (readAloud) speakListeningLine(reply);
+      }
+      function interruptForTyping() {
+        if (hasVoiceActivity()) handleVoicePageHide();
+      }
+      function leaveChat() {
+        activeChat?.abort();
+        handleVoicePageHide();
+        window.speechSynthesis?.cancel();
+        state.cloudHistory = [];
+        state.cloudReply = state.chatText = '';
+        state.stage = 'event';
+        renderIntro();
+      }
+      find('.listening-back').onclick = leaveChat;
+      find('.listening-close').onclick = close;
+      topic.onclick = restart;
+      replay.onclick = () => {
+        if (!hasVoiceActivity()) speakListeningLine(lastLine);
+      };
+      mic.onclick = () => listen(input, status, 'chatText', advance);
+      input.addEventListener('input', interruptForTyping);
+      input.addEventListener('pointerdown', interruptForTyping);
+      input.onkeydown = event => {
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+        event.preventDefault();
+        advance(input.value);
+      };
+      send.onclick = () => advance(input.value);
+      bubble('assistant', lastLine);
+      starters();
+      mic.focus({preventScroll:true});
     }
     function renderPause(stage) {
       const line = state.cloudReply;
@@ -4980,6 +5173,32 @@ function reply(raw){
 .listening-intro .reply-mode strong{display:block;font-size:13px;line-height:20px}
 .listening-intro .reply-mode small{display:block;margin-top:3px;font-size:12px;line-height:1.5;color:#6a586c}
 .listening-intro .reply-mode:focus-within{outline:2px solid #8968ab;outline-offset:1px}
+.listening-intro .casual-open{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;margin-top:9px;padding:10px 14px;border:1px solid #e8dfe8;border-radius:16px;background:#fff;color:#584468;text-align:left}
+.casual-open strong{font-size:14px}
+.casual-open span{font-size:12px;color:#77667c}
+.casual-open b{margin-left:auto;font-size:20px;line-height:1}
+.listening-sheet.casual-sheet{display:flex;flex-direction:column;height:min(715px,92dvh)}
+.casual-sheet>:not(.listening-conversation){flex:none}
+.casual-sheet .casual-mode{margin:8px 0 0;color:#736078;font-size:12px;text-align:center}
+.casual-sheet .listening-conversation{flex:1 1 auto;min-height:108px;margin:12px 0 0;padding:10px 2px 4px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;gap:10px}
+.casual-sheet .listening-conversation p{flex:none;margin:0;max-width:89%;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.casual-sheet .listening-conversation>:first-child{margin-top:auto}
+.listening-sheet.casual-sheet:has(.casual-starters){height:auto}
+.casual-portrait{display:block;align-self:center;width:100%;height:clamp(65px,calc(100dvh - 500px),150px);flex:none;object-fit:contain;pointer-events:none}
+@media(max-height:540px){.casual-portrait{display:none}}
+.casual-starters{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.casual-starters button{background:#fff;border:1px solid #e4d9e9;color:#685173;font-size:12px;border-radius:16px;min-height:40px;padding:7px 10px}
+.casual-sheet .casual-tools button[hidden]{display:none}
+@media(max-width:360px){.casual-sheet .casual-tools button{padding-inline:10px!important;font-size:12px!important}.casual-starters button{padding-inline:7px;font-size:11px}}
+.casual-sheet .casual-tools{display:flex;justify-content:space-between;gap:8px;margin:5px 0 9px}
+.casual-sheet .casual-tools button{min-height:40px;border-radius:15px;background:#f3edf5;border:1px solid #ebe1ef;color:#67547a;padding:8px 14px;margin:0;font-size:13px;font-weight:600}
+.casual-sheet .listening-input{margin:5px 0 0;align-items:center;grid-template-columns:minmax(0,1fr) auto}
+.casual-sheet .listening-input textarea{width:100%;min-width:0;max-height:74px;line-height:1.5}
+.casual-sheet .listening-input button{min-height:40px}
+.casual-sheet .listening-status{min-height:18px;margin:6px 0 0;color:#796881}
+.casual-sheet .listening-privacy{margin-top:6px;color:#74647a}
+.casual-sheet button:disabled{opacity:.65}
+.casual-sheet button:focus-visible,.casual-open:focus-visible{outline:2px solid #8968ab;outline-offset:2px}
 .neutral-screen .screen-content{scroll-padding-bottom:126px}
 .home-pet-stage:has(.fur-portrait[data-interaction=rotate]),
 .original-stage:has(.fur-portrait[data-interaction=rotate]){animation:none!important;transform:none!important}
