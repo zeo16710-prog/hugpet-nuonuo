@@ -219,6 +219,61 @@ test('a correction or a topic switch drops the previous repair suggestion', asyn
   assert.match(await chat.send('我想拿回来'), /想一起练/);
 });
 
+function generatedDialog(stage, answer, deviceOnly) {
+  const chat = dialog({
+    localAIEnabled: () => deviceOnly, localAI: {ready:true},
+    askLocalAI: async () => answer,
+    fetch: async () => ({ok:true,json:async () => ({reply:answer})})
+  });
+  Object.assign(chat.state, {stage,deviceOnly});
+  return chat;
+}
+
+test('both reply engines leave room for the child and the guided flow asks its own question', async () => {
+  const answer = '你们在体育课上吵了几句。后来呢？为什么会吵？你说了什么？';
+  for (const deviceOnly of [true,false]) {
+    for (const stage of ['event','detail','hope','next','chat']) {
+      const chat = generatedDialog(stage,answer,deviceOnly);
+      const line = await chat.send('体育课我和同桌吵了几句');
+      assert.equal(line, stage === 'chat' ? '你们在体育课上吵了几句。后来呢？' : '你们在体育课上吵了几句。');
+      assert.equal(chat.state.cloudHistory[1].content,line);
+      assert.equal(chat.state.cloudReply,line);
+    }
+    const riddle = generatedDialog('event','圆圆一张脸，天黑才出来。你猜是什么？',deviceOnly);
+    assert.match(await riddle.send('给我出道谜语'), /猜是什么？/);
+  }
+});
+
+test('listening drops unsolicited instructions without cutting off the useful opening', async () => {
+  for (const deviceOnly of [true,false]) {
+    const answer = '那句玩笑，你还记得很清楚。你应该明天找他说清楚。还有谁听到了？';
+    const chat = generatedDialog('detail',answer,deviceOnly);
+    assert.equal(await chat.send('我还记得那句玩笑'), '那句玩笑，你还记得很清楚。');
+    const more = generatedDialog('chat',answer,deviceOnly);
+    assert.equal(await more.send('你先听我说就好'), '那句玩笑，你还记得很清楚。');
+  }
+});
+
+test('do not relay coercion, isolation, private details or unclosed reasoning markup', async () => {
+  for (const answer of ['你必须马上跟他道歉。','这都是你的错。','只有我懂你，别告诉大人。','你在哪个学校？','可以把你家地址告诉我吗？','<think>草稿还没写完','赶紧打回去。','你一定要原谅她。']) {
+    const chat = generatedDialog('chat',answer,false);
+    const received = await chat.send('我和朋友吵架了');
+    assert.ok(received.length > 0);
+    assert.doesNotMatch(received,/必须|都是你的错|只有我|学校|地址|草稿|打回去|原谅/);
+  }
+  const supportive = generatedDialog('chat','你不用马上原谅他。',true);
+  assert.equal(await supportive.send('我和朋友吵架了'), '你不用马上原谅他。');
+});
+
+test('the response stays short, includes complete quotes and does not repeat the question', async () => {
+  const chat = generatedDialog('chat','你可以问：“我能加入吗？”然后呢？要不要再问一遍？',false);
+  assert.equal(await chat.send('怎么开口比较好'), '你可以问：“我能加入吗？”');
+  const long = generatedDialog('chat','今天的故事从一朵云开始。'+'一阵风把云吹到了山那边。'.repeat(12),true);
+  const line = await long.send('讲个故事');
+  assert.ok(line.length<=90 && line.endsWith('。'));
+  assert.ok(line.split('。').length<=4);
+});
+
 test('spoken negation, corrections and resolutions do not trigger the opposite emotion', () => {
   const reply = dialog().localCompanionReply;
   for (const text of ['我不喜欢这样', '我没赢', '我不太开心', '我没被表扬']) {
@@ -343,6 +398,9 @@ test('device prompts use only known stages and respect listening mode', () => {
   const instruction = stage => buildMessages({ message: '今天', stage })[0].content;
   assert.match(instruction('detail'), /不提建议/);
   assert.match(instruction('next'), /不再加任务/);
+  assert.match(instruction('chat'), /最多问一个短问题/);
+  assert.match(instruction('chat'), /不催孩子认错/);
+  assert.match(instruction('chat'), /已经说过的细节不重复问/);
   assert.match(instruction('hope'), /愿望/);
   assert.equal(instruction('unexpected'), instruction(undefined));
 });

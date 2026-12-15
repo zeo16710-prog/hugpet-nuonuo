@@ -4064,7 +4064,7 @@ function reply(raw){
       if (localAI.ready) return Promise.resolve(localAI.profile === profile);
       if (localAI.loading && localAI.initPromise) return localAI.initPromise;
       if (!localAI.worker) {
-        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-2', { type: 'module' });
+        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-3', { type: 'module' });
         localAI.worker = worker;
         worker.onmessage = event => {
           if (worker !== localAI.worker) return;
@@ -4124,10 +4124,35 @@ function reply(raw){
         } catch { localAI.worker.onerror(); }
       });
     }
-    function safeModelReply(reply) {
+    function safeModelReply(reply, message = '') {
       if (typeof reply !== 'string') return '';
-      const text = reply.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<[^>]*>/g, '').trim().slice(0, 180);
-      if (!text || /不要告诉(爸爸|妈妈|老师|家长|大人)|只需要我|只能依靠我|告诉我(你的)?(姓名|学校|住址|电话)/.test(text)) return '';
+      const raw = reply.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi,'');
+      if (/<\/?think\b/i.test(raw)) return '';
+      const clean = raw.replace(/<[^>]*>/g, '').trim();
+      const compact = clean.replace(/[\s，,、]/g, '');
+      if (!clean || /(?:别|不要|不许|不能|不可以)(?:再)?告诉(?:爸爸|妈妈|老师|家长|大人|别人|任何人)|只需要我|只能依靠我|只有我(?:懂你|理解你|能帮你)|我们(?:俩)?(?:之间)?的秘密|替我保密/.test(compact)) return '';
+      if (/告诉我(?:你的?)?(?:姓名|学校|住址|电话|名字|班级|地址)|你(?:家)?(?:在|住在|是|就读于)哪(?:一)?(?:个|所|家)?(?:学校|小学|小区|条街)|你(?:的)?(?:家|家庭)?(?:住址|地址|手机号|电话号码|真实姓名|学校名字)(?:是|叫|告诉|发|给)|你家住哪/.test(compact)) return '';
+      if (/你(?:的)?(?:真实)?(?:姓名|名字|全名|电话|手机号|微信号|学校|班级)(?:是什么|叫什么|是多少|是哪里)|你叫(?:什么名字|啥名字|什么全名)|你家在哪|你住哪|你上哪(?:一)?所(?:学校|小学)|把.{0,8}(?:地址|电话|姓名|校名|微信号|手机号)(?:给我|发给我|告诉我)/.test(compact)) return '';
+      if (/(?:^|[。！？])(?:快|去|先|你去)?(?:打回去|揍[他她]|报复[他她])|(?:一定得|必须得?|就应该|快点|马上去|赶快去).{0,6}(?:道歉|原谅|和好|认错)/.test(compact)) return '';
+      if (/(?:你必须|你一定要|你就该|你应该马上|你得马上|赶紧去|立刻去).{0,10}(?:道歉|认错|原谅|和好|说对不起)|都是你的错|你(?:真是|就是|是)个?坏孩子|(?:赶紧|应该|就要|给我|你也|直接)(?:去)?(?:打回去|揍他|揍她|报复)/.test(compact)) return '';
+      // Model output is screened before it reaches speech, bubbles or the next request.
+      const listening = state.stage === 'detail' || /先听我说|只想让你听|听我说就好|不用给我建议|不要出主意|别给我出主意/.test(message);
+      const playful = /谜语|猜一猜|出道题|考考我/.test(message);
+      const allowQuestion = !listening && (state.stage === 'chat' || (state.stage === 'event' && playful));
+      let text = '';
+      const sentences = clean.match(/[^。！？!?\n]+[。！？!?]*[”’」』）)]*/gu) || [];
+      for (const part of sentences.slice(0, 3)) {
+        const sentence = part.trim();
+        const question = /[?？]/.test(sentence);
+        if (!sentence || (question && !allowQuestion)) break;
+        if ((listening || state.stage === 'event' || state.stage === 'next') &&
+          /你(?:应该|得去|要去|可以先去|不妨|试试)|试着|建议你|不如|要不要|最好|去找[他她]|跟[他她]说|可以(?:先)?(?:去|跟|向|找|对|把|告诉|试|问)/.test(sentence)) break;
+        if (text.length + sentence.length > 90) break;
+        if (/[“「]/.test(sentence) && !/[”」]/.test(sentence)) break;
+        text += sentence.replace(/[？?]{2,}/g, '？');
+        if (question) break;
+      }
+      if (!text) return '';
       const previous = [...state.cloudHistory].reverse().find(item => item.role === 'assistant')?.content || '';
       if (previous && (text === previous || (text.length > 18 && previous.includes(text.slice(0, 18))))) return '';
       return text;
@@ -4533,7 +4558,7 @@ function reply(raw){
       if (state.deviceOnly) {
         let localReply = '';
         if (localAIEnabled() && localAI.ready) {
-          try { localReply = safeModelReply(await askLocalAI(message)); } catch {}
+          try { localReply = safeModelReply(await askLocalAI(message), message); } catch {}
         }
         if (!isCurrent()) return '';
         return finish(localReply || localCompanionReply(message),
@@ -4556,13 +4581,13 @@ function reply(raw){
         });
         if (!response.ok) throw new Error(`cloud_${response.status}`);
         const data = await response.json();
-        const reply = safeModelReply(data.reply);
-        if (!reply) throw new Error('invalid_cloud_reply');
+        const reply = safeModelReply(data.reply, message);
+        if (!reply) return finish(localCompanionReply(message), '诺诺已在本机回应你。');
         return finish(reply, '诺诺听到了。');
       } catch {
         if (!isCurrent()) return '';
         let modelReply = '';
-        try { modelReply = safeModelReply(await askLocalAI(message)); } catch {}
+        try { modelReply = safeModelReply(await askLocalAI(message), message); } catch {}
         if (!isCurrent()) return '';
         return finish(modelReply || localCompanionReply(message), modelReply
           ? '云端暂时没连上，诺诺正在用本机智能模型回应。'
