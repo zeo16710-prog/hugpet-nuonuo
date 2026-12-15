@@ -4277,7 +4277,7 @@ function reply(raw){
       }
       if (['blocks','object','words','offer'].includes(subject)) {
         if (prior && !help && /我不是故意的|我只是没注意|我是不小心的/.test(s)) {
-          return turn('我听到了，你不是故意的。要不要一起想想，现在能怎么帮忙？','offer');
+          return turn('嗯，你想让我知道，你不是故意的。我听到了。','listen');
         }
         if (/说不出口|不敢说|不敢去|还没准备好/.test(s)) return turn('先不用去说。可以先写下来，或者请信任的大人陪着你。','listen');
         if (/不让我帮|说不用|说不要|不用我帮|不想让我帮/.test(s)) {
@@ -4366,7 +4366,10 @@ function reply(raw){
         return turn('嗯，我听到了你的希望。可以按自己的想法选一小步。');
       }
       if (prior?.step === 'declined' && /那我呢|都不行|没有别[人的]|没朋友|一个人|没人|怎么办/.test(s)) return turn('你可以去找信任的老师，说：“课间我没找到一起玩的伙伴，能陪我想想吗？”');
-      if (!topic && prior?.step === 'offer' && /想和[他她]们玩|想一起玩|想参加|想加入|该我了/.test(s)) return turn('嗯，你心里有个想法了。愿意先在这里试着说一句吗？','offer');
+      if (prior?.step === 'offer' && !wantsHelp && (topic || /想和[他她]们玩|想一起玩|想参加|想加入|该我了/.test(s))) {
+        const focus = topic && topic !== prior.need ? '嗯，刚才我没听明白。' : '嗯，';
+        return turn(focus + (turnTaking ? '你在意的是轮到谁、大家怎么排的。' : '你想跟他们一起玩。'),'listen');
+      }
       if (prior?.step === 'try' && /我可以|能不能|可以吗|让我参加|轮到谁|排到谁|按顺序|下一轮|下一局/.test(s) && !/打|揍|抢|不然|威胁/.test(s)) return turn('我听懂了。你可以用自己的说法，也可以先不去问。','asked');
       if (wantsHelp || (prior?.step === 'offer' && /^(?:好呀?|可以|想|嗯嗯?|行|好啊|试试)$/.test(s))) return turn('可以试试这句：“' + request + '”你也可以换个说法。','try');
       if (topic || /想和[他她]们玩|想一起玩|想参加|想加入|该我了/.test(s)) return turn(opening + '想练一句怎么开口吗？只想接着讲也可以。','offer');

@@ -190,6 +190,28 @@ test('waiting for a turn and wanting to join are not the same request', async ()
   assert.match(await chat.send('讲个故事'), /扣子/);
 });
 
+test('clarifying what happened does not trigger another invitation or treat a nod as consent', async () => {
+  for (const deviceOnly of [false,true]) {
+    let calls = 0;
+    const chat = dialog({fetch:async()=>{calls++;throw Error('offline');}});
+    Object.assign(chat.state,{stage:'chat',deviceOnly});
+    await chat.send('他们不带我玩');
+    const corrected = await chat.send('不是，是明明该我了');
+    assert.match(corrected,/轮到谁/);
+    assert.doesNotMatch(corrected,/练一句|？/);
+    assert.doesNotMatch(await chat.send('嗯'),/试试|排到谁|？/);
+    assert.match(await chat.send('教我说'),/排到谁/);
+    chat.state.practice=null;
+    await chat.send('我不小心把同桌的积木碰倒了');
+    const clarified = await chat.send('我不是故意的');
+    assert.match(clarified,/不是故意/);
+    assert.doesNotMatch(clarified,/帮忙|？/);
+    assert.doesNotMatch(await chat.send('嗯'),/道歉|帮忙|？/);
+    assert.match(await chat.send('我想道歉'),/积木.*帮忙搭回去/);
+    assert.equal(calls,0);
+  }
+});
+
 test('repetition across messages and intentional group isolation interrupt practice', async () => {
   const chat = dialog();
   Object.assign(chat.state,{stage:'chat',deviceOnly:true});
