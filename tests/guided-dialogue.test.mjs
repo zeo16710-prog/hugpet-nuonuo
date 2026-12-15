@@ -22,7 +22,7 @@ function dialog(overrides = {}) {
   };
   return runInNewContext(source('function safeModelReply(', 'function renderIntro(')
     + source('function rewindDialogue(', 'function showVoiceKeyboard(')
-    + '({state, rewindDialogue, localCompanionReply, wantsPause, send: m => askCloud(m, {})})', env);
+    + '({state, rewindDialogue, localCompanionReply, wantsPause, interruptChatTurn, send: m => askCloud(m, {})})', env);
 }
 
 test('spoken negation, corrections and resolutions do not trigger the opposite emotion', () => {
@@ -197,4 +197,65 @@ test('late replies cannot enter a new conversation in the same dialog', async ()
   finish({ok:true, json: async () => ({reply:'迟到的内容'})});
   assert.equal(await pending, '');
   assert.equal(chat.state.cloudHistory.length, 0);
+});
+
+test('editing a pending message aborts its request and keeps only completed turns for the correction', async () => {
+  const calls = [];
+  const chat = dialog({ fetch: (_, options) => new Promise(resolve => {
+    calls.push({ ...JSON.parse(options.body), signal: options.signal,
+      finish: reply => resolve({ok:true, json:async () => ({reply})}) });
+  }) });
+  chat.state.stage = 'chat';
+  const first = chat.send('我在画画');
+  calls[0].finish('你画了什么呀？');
+  await first;
+  const unfinished = chat.send('一只小狗');
+  chat.interruptChatTurn();
+  assert.equal(calls[1].signal.aborted, true);
+  const replacement = chat.send('一只小猫');
+  assert.deepEqual(calls[2].history.map(item => item.content), ['我在画画', '你画了什么呀？']);
+  calls[1].finish('过时的回复');
+  assert.equal(await unfinished, '');
+  assert.equal(calls[2].signal.aborted, false);
+  calls[2].finish('小猫是什么颜色的？');
+  assert.equal(await replacement, '小猫是什么颜色的？');
+  assert.doesNotMatch(JSON.stringify(chat.state.cloudHistory), /小狗|过时/);
+});
+
+test('a topic reset during a local reply or cloud fallback drops stale worker output', async () => {
+  for (const deviceOnly of [true, false]) {
+    let finish, signalStart;
+    const started = new Promise(resolve => { signalStart = resolve; });
+    const chat = dialog({
+      localAIEnabled: () => true, localAI: {ready:true},
+      askLocalAI: () => new Promise(resolve => {finish = resolve; signalStart();})
+    });
+    chat.state.stage = 'chat';
+    chat.state.deviceOnly = deviceOnly;
+    const pending = chat.send('旧话题');
+    await started;
+    chat.interruptChatTurn();
+    chat.state.cloudHistory = [];
+    await chat.send('停一下');
+    finish('旧话题的回应');
+    assert.equal(await pending, '');
+    assert.match(chat.state.cloudReply, /停在这里/);
+    assert.doesNotMatch(JSON.stringify(chat.state.cloudHistory), /旧话题/);
+  }
+});
+
+test('an aborted fetch never launches a local fallback, a failed fallback still gives a reply', async () => {
+  let attempts = 0;
+  const chat = dialog({
+    fetch: (_, {signal}) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('cancelled')))),
+    askLocalAI: async () => { attempts++; return ''; }
+  });
+  chat.state.stage = 'chat';
+  const pending = chat.send('改一下');
+  chat.interruptChatTurn();
+  assert.equal(await pending, '');
+  assert.equal(attempts, 0);
+  const offline = dialog({askLocalAI: async () => { throw Error('unavailable'); }});
+  offline.state.stage = 'chat';
+  assert.match(await offline.send('讲个故事'), /扣子/);
 });

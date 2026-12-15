@@ -4273,6 +4273,12 @@ function reply(raw){
         : pick(['我听到了。你可以按自己的节奏来。','好，我在这儿陪你。']);
     }
     let activeChat = null;
+    function interruptChatTurn() {
+      // Invalidate the old request before aborting. A worker or a late fetch may still resolve.
+      state.cloudHistory = state.cloudHistory.slice();
+      activeChat?.abort();
+      activeChat = null;
+    }
     async function askCloud(message, status) {
       const thread = state.cloudHistory;
       const isCurrent = () => flow.isConnected && state.cloudHistory === thread;
@@ -4321,7 +4327,9 @@ function reply(raw){
         return finish(reply, '诺诺听到了。');
       } catch {
         if (!isCurrent()) return '';
-        const modelReply = safeModelReply(await askLocalAI(message));
+        let modelReply = '';
+        try { modelReply = safeModelReply(await askLocalAI(message)); } catch {}
+        if (!isCurrent()) return '';
         return finish(modelReply || localCompanionReply(message), modelReply
           ? '云端暂时没连上，诺诺正在用本机智能模型回应。'
           : '云端暂时没连上，诺诺已在本机回应你。');
@@ -4593,6 +4601,7 @@ function reply(raw){
         <div class="casual-tools">
           <button type="button" class="casual-topic" aria-label="换个话题，清空当前聊天">换个话题</button>
           <button type="button" class="casual-audio">静音</button>
+          <button type="button" class="casual-correct" aria-label="停止等待，修改刚才的话" hidden>改一下</button>
           <button type="button" class="listening-replay">再听一遍</button>
         </div>
         <button class="listening-voice-button" type="button"><i aria-hidden="true"></i><strong>说给诺诺听</strong><small>${voiceHint()}</small></button>
@@ -4609,6 +4618,7 @@ function reply(raw){
       const send = find('.listening-input button');
       const status = find('.listening-status');
       const topic = find('.casual-topic');
+      const correct = find('.casual-correct');
       const replay = find('.listening-replay');
       const audio = find('.casual-audio');
       let readAloud = true;
@@ -4625,7 +4635,7 @@ function reply(raw){
         updateAudio();
       };
       let lastLine = '嗨，我在。想聊点什么？';
-      let busy = false;
+      let pending = null;
       function starters() {
         const portrait = document.createElement('img');
         portrait.className = 'casual-portrait';
@@ -4655,11 +4665,28 @@ function reply(raw){
         node.className = role === 'user' ? 'child-bubble' : 'pet-bubble';
         node.textContent = text;
         log.append(node);
-        while (log.childElementCount > 8) log.firstElementChild.remove();
+        // Keep the last complete exchange intact until the new reply actually arrives.
+        if (role === 'assistant') {
+          while (log.childElementCount > 8) log.firstElementChild.remove();
+        }
         log.scrollTop = log.scrollHeight;
+        return node;
+      }
+      function setPending(node) {
+        pending = node;
+        input.disabled = send.disabled = mic.disabled = Boolean(node);
+        correct.hidden = !node;
+        replay.hidden = Boolean(node) || !window.speechSynthesis;
+        if (!node) resetVoiceButton();
+      }
+      function interruptTurn() {
+        if (!pending) return;
+        interruptChatTurn();
+        pending.remove();
+        setPending(null);
       }
       function restart() {
-        if (busy) return;
+        interruptTurn();
         handleVoicePageHide();
         resetVoiceButton();
         input.value = state.chatText = state.cloudReply = '';
@@ -4672,25 +4699,22 @@ function reply(raw){
         if (readAloud) speakListeningLine(lastLine);
       }
       async function advance(value) {
-        if (busy || !input.isConnected) return;
+        if (pending || !input.isConnected) return;
         const text = value.trim().slice(0, 160);
         if (!text) { status.textContent = '可以打几个字，或者点上面的话筒。'; return; }
         handleVoicePageHide();
         window.speechSynthesis?.cancel();
         input.value = state.chatText = '';
         if (/^(?:诺诺[，, ]*)?(?:我们)?(?:换个话题|换一个话题|聊点别的|重新聊)(?:吧|啦)?[。！？.!?]*$/.test(text)) return restart();
-        busy = true;
         log.querySelector('.casual-portrait')?.remove();
         log.querySelector('.casual-starters')?.remove();
-        input.disabled = send.disabled = topic.disabled = replay.disabled = mic.disabled = true;
+        const turn = bubble('user', text);
+        setPending(turn);
         mic.querySelector('strong').textContent = '诺诺听到了';
         mic.querySelector('small').textContent = '正在准备回应';
-        bubble('user', text);
         const reply = await askCloud(text, status);
-        if (!input.isConnected) return;
-        busy = false;
-        input.disabled = send.disabled = topic.disabled = replay.disabled = false;
-        resetVoiceButton();
+        if (!input.isConnected || pending !== turn) return;
+        setPending(null);
         lastLine = reply;
         bubble('assistant', reply);
         if (readAloud) speakListeningLine(reply);
@@ -4710,6 +4734,15 @@ function reply(raw){
       find('.listening-back').onclick = leaveChat;
       find('.listening-close').onclick = close;
       topic.onclick = restart;
+      correct.onclick = () => {
+        if (!pending) return;
+        const text = pending.textContent;
+        interruptTurn();
+        input.value = text;
+        status.textContent = '已停止等待。改好后再发送，或直接重新说。';
+        input.focus();
+        input.setSelectionRange(text.length, text.length);
+      };
       replay.onclick = () => {
         if (!hasVoiceActivity()) speakListeningLine(lastLine);
       };
