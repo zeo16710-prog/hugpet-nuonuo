@@ -5188,6 +5188,13 @@ function reply(raw){
 </script>
 
 <style id="hugpet-v76-mobile-viewport-fix">
+/* Phones already show their own clock, signal, battery and gesture bar.
+   These absolute overlays belong only to the desktop device preview. */
+@media (max-width:500px), (max-height:500px) and (pointer:coarse){
+  .device-screen .status-bar,
+  .device-screen .home-indicator-svg,
+  .device-screen .android-navigation-bar{display:none!important}
+}
 /* Real phones must not inherit the centered desktop preview box.  A transformed
    ancestor changes the containing block of position:fixed on iOS and clips the
    app into a narrow strip, so reset the whole preview shell at the phone
