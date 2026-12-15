@@ -4212,7 +4212,17 @@ function reply(raw){
       state.cloudReply = state.cloudHistory.at(-1)?.content || '';
     }
     function wantsPause(message) {
-      return /^(?:(?:诺诺|我|今天|现在|暂时|就|先|真的|有点|还是|已经|这次)[，,\s]*)*(?:不(?:太)?想(?:再|继续)?(?:说|聊)(?:话|这个|下去)?|别(?:再)?问(?:我)?|停一下|歇一会儿?|想安静一会儿?|说到这(?:里|儿)?)(?:了|吧|啦|啊|好不好|好吗)?[。！？.!?～~\s]*$/.test(String(message || '').trim());
+      // Only a whole utterance can be a control. A quote, a plan for later
+      // or “我不想说对不起” is still part of the child's story.
+      const s = String(message || '').replace(/[，,。！？.!?～~…\s]/g, '')
+        .replace(/^(?:诺诺|我们|我|今天|现在|暂时|就|先|真的|有点|还是|已经|这次){0,8}/,'')
+        .replace(/(?:了)?(?:吧|啦|啊|好不好|好吗|可以吗)?$/,'');
+      return /^(?:不(?:太)?想(?:再|继续)?(?:说|聊|讲)(?:话|这个|这件事|下去)?|不(?:说|讲|聊)|(?:别|不要)(?:再)?问(?:我)?|暂?停一下|歇一会儿?|想安静一会儿?)$/.test(s) ||
+        /^(?:(?:说|讲|聊)?到这(?:里|儿)?|(?:说|讲|聊)完|(?:下次|改天|以后)再(?:说|讲|聊))$/.test(s);
+    }
+    function wantsNewTopic(message) {
+      const s = String(message || '').replace(/[，,。！？.!?～~…\s]/g, '');
+      return /^(?:诺诺)?(?:我们|我想)?(?:先?(?:别|不)(?:说|聊|讲)这个了)?(?:换(?:一?个|个新)话题|(?:说|聊)点别的|重新聊|换个话题聊聊)(?:吧|啦|好吗|好不好)?$/.test(s);
     }
     function declinesHug(message) {
       return /^(?:(?:诺诺|我|现在|今天|暂时|还是|先)[，,\s]*)*(?:不(?:太)?想(?:要)?|不要|别)(?:再|你|被你)?抱(?:抱)?(?:我|一下)?(?:了|啦|吧)?(?:[，,。！？.!?\s]|$)/.test(String(message || '').trim());
@@ -4574,10 +4584,18 @@ function reply(raw){
         status.textContent = '先找可信任的大人陪你。';
         return state.cloudReply;
       }
-      if (declinesHug(message) || wantsPause(message)) {
+      if (wantsPause(message)) {
         state.practice = null;
-        if (declinesHug(message)) return finish(localCompanionReply(message), '诺诺听到了。');
-        return finish('好，我们就停在这里。想安静一会儿也可以。', '可以随时停下来。');
+        // Casual turns remain on screen but no longer travel to the next model call.
+        // The guided flow keeps its earlier steps for the optional review.
+        if (state.stage === 'chat') state.cloudHistory = [];
+        status.textContent = '可以随时停下来。';
+        state.cloudReply = '好，我们就停在这里。想安静一会儿也可以。';
+        return state.cloudReply;
+      }
+      if (declinesHug(message)) {
+        state.practice = null;
+        return finish(localCompanionReply(message), '诺诺听到了。');
       }
       const chat = state.stage === 'chat';
       const turn = repairTurn(message) || playTurn(message) ||
@@ -4998,7 +5016,7 @@ function reply(raw){
         handleVoicePageHide();
         window.speechSynthesis?.cancel();
         input.value = state.chatText = '';
-        if (/^(?:诺诺[，, ]*)?(?:我们)?(?:换个话题|换一个话题|聊点别的|重新聊)(?:吧|啦)?[。！？.!?]*$/.test(text)) return restart();
+        if (wantsNewTopic(text)) return restart();
         log.querySelector('.casual-portrait')?.remove();
         log.querySelector('.casual-starters')?.remove();
         const turn = bubble('user', text);

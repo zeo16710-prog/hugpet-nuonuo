@@ -22,7 +22,7 @@ function dialog(overrides = {}) {
   };
   return runInNewContext(source('function safeModelReply(', 'function renderIntro(')
     + source('function rewindDialogue(', 'function showVoiceKeyboard(')
-    + '({state, rewindDialogue, localCompanionReply, wantsPause, interruptChatTurn, send: m => askCloud(m, {})})', env);
+    + '({state, rewindDialogue, localCompanionReply, wantsPause, wantsNewTopic, interruptChatTurn, send: m => askCloud(m, {})})', env);
 }
 
 test('a child can correct the point of a disagreement and rehearse in their own words', async () => {
@@ -375,6 +375,53 @@ test('an explicit pause stays local, while quoted speech or a negative preferenc
   }
   assert.match(await chat.send('有人打我，我不想说了'), /可信任的大人/);
   assert.equal(requests, 0);
+});
+
+test('spoken endings work at every step without swallowing a story, a boundary or a plan', async () => {
+  const calls = [];
+  const chat = dialog({fetch: async (_, options) => {
+    calls.push(JSON.parse(options.body));
+    return {ok:true,json:async()=>({reply:'这是合成回复。'})};
+  }});
+  for (const stage of ['chat','event','detail','hope','next']) {
+    chat.state.stage = stage;
+    for (const text of ['诺诺，我不想讲了。','我讲完了','别问啦','今天就聊到这儿吧','先不说了吧','我们下次再聊吧','就到这里吧','我不想再讲这件事了','先不要再问我了','先暂停一下']) {
+      assert.match(await chat.send(text), /停在这里/, text);
+    }
+    for (const text of ['他跟我说先不讲了','我不想讲故事','我不想说对不起','我不想再跟他说了','我讲完了他还笑','我想先静一静','不要再问他了','我想下次再跟她说','我不想聊这个，想听故事']) {
+      assert.equal(chat.wantsPause(text),false,text);
+    }
+  }
+  assert.equal(calls.length,0);
+  assert.match(await chat.send('他们堵住我了，我不想讲了'),/老师/);
+  assert.equal(calls.length,0);
+});
+
+test('ending a casual conversation keeps the old topic out of the next model request', async () => {
+  const calls = [];
+  const chat = dialog({fetch: async (_, options) => {
+    calls.push(JSON.parse(options.body));
+    return {ok:true,json:async()=>({reply:'这是合成回复。'})};
+  }});
+  chat.state.stage='chat';
+  await chat.send('他们不带我玩');
+  await chat.send('好呀');
+  assert.ok(chat.state.practice);
+  assert.match(await chat.send('不想说了'), /停在这里/);
+  assert.equal(chat.state.practice,null);
+  await chat.send('你喜欢什么颜色');
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].history,[]);
+});
+
+test('only an explicit new topic request clears the casual chat display', () => {
+  const chat = dialog();
+  for (const line of ['先别聊这个了，换个话题吧','诺诺，我们聊点别的好吗','我想说点别的','重新聊','换一个话题']) {
+    assert.equal(chat.wantsNewTopic(line),true,line);
+  }
+  for (const line of ['她说换个话题吧','我不想换个话题','换一个吧','他们说要打我，换个话题']) {
+    assert.equal(chat.wantsNewTopic(line),false,line);
+  }
 });
 
 test('editing and switching branches exclude outdated messages from the next request', async () => {
