@@ -4496,6 +4496,14 @@ function reply(raw){
     function asksForCompany(s) {
       return /^(?:诺诺)?(?:那)?(?:你)?(?:能不能|能|可以|可不可以)?陪我(?:一起)?(?:说|练|练练|说一遍|练一次|练一下)(?:吗|好吗|吧|呀)?[?？]*$/.test(s);
     }
+    function asksForIdeas(words) {
+      // Only a direct, complete request can turn listening back into a demonstration.
+      const s = words.replace(/^(?:诺诺)?(?:那|现在|这次)?/,'').replace(/(?:了|吧|吗|呢|啊|呀|好吗|好不好)?[?？]*$/,'');
+      return /^(?:你)?(?:有|有没有)(?:什么)?好?(?:办法|主意|建议)$/.test(s) ||
+        /^(?:你)?(?:现在)?(?:能不能|可以|可不可以|能)?(?:给我(?:出个|出一个|出点|一个|点|一些)(?:主意|建议)|教我怎么说)$/.test(s) ||
+        /^我(?:现在)?想听听?你(?:的)?(?:建议|主意|办法)$/.test(s) ||
+        /^(?:我)?(?:该|要|可以)?怎么(?:和|跟|对)(?:他|她|他们|她们|同学|同桌)(?:说|开口)$/.test(s);
+    }
     function supportFollowUp(s) {
       const line = s.replace(/^(?:诺诺)?(?:可是|但是|那|可|但)?/,'').replace(/[。！!？?～~…]+$/,'');
       // Worry about a possible reaction is different from an adult having refused help.
@@ -4662,7 +4670,7 @@ function reply(raw){
       if (state.stage !== 'chat' || !prior || prior.kind === 'listening') return null;
       const s = message.replace(/[，,。！!～~…\s]/g,'');
       const turn = (line, step) => ({line,next:{...prior,step}});
-      if (/^(?:诺诺)?(?:我)?(?:现在|暂时|还是|又|先)?(?:不想再?练|不练|不想试|不想演)(?:了|了吧|啦|吧)?$/.test(s)) {
+      if (/^(?:诺诺)?(?:算了吧?)?(?:我)?(?:现在|暂时|还是|又|先)?(?:不想再?练|不练|不想试|不想演)(?:了|了吧|啦|吧)?$/.test(s)) {
         return turn('好，先不练了。你想接着讲，我就听着。','listen');
       }
       const adult = adultHelpRequest(s);
@@ -4711,9 +4719,12 @@ function reply(raw){
         return listen('嗯，刚才我没听明白。你慢慢说，我先不猜了。', context);
       }
       const only = /^(?:我)?(?:就|只|只是|就只)想(?:跟你|和你|自己)?(?:说说|讲讲|聊聊|说完|讲完)(?:而已)?(?:你(?:先)?听(?:着|我说|我讲)(?:就好|就行)?)?$/.test(s);
-      const wait = /^(?:你)?(?:先)?(?:听我(?:讲|说)(?:完)?|听着|听我说说)(?:就好|就行|吧)?$/.test(s);
-      const noAdvice = /^(?:你)?(?:先)?(?:不用|别|不要)(?:急着)?(?:给我建议|教我|教我怎么说|帮我想办法|给我出主意)(?:了|啦)?$/.test(s);
-      if (only || noAdvice || wait) return listen('好，你慢慢讲，我听着。');
+      const wait = /^(?:我(?:只|只是|就)?想让你|你?(?:可以|能不能|能|可不可以)?)先?(?:听我(?:讲|说)(?:完)?|听着|听我说说)(?:就好|就行|吧|吗|好吗|好不好)?[?？]*$/.test(s)
+        || /^我(?:只|只是|就)?想让你听$/.test(s);
+      const noAdvice = /^(?:我)?(?:现在|暂时)?你?先?(?:不用|别|不要|不想|不需要)(?:让你|你)?(?:急着)?(?:给我建议|教我(?:怎么说)?|帮我想办法|给我出个?主意|(?:听|要)?(?:你的)?建议)(?:了|啦)?$/.test(s);
+      if (/^我(?:还是|现在)?想?先?自己(?:想办法|想一想|想想|试试|试一下)$/.test(s)) return listen('好，你可以自己想一想。我就在这儿。');
+      if (noAdvice) return listen('好，我先不出主意。你说，我听着。');
+      if (only || wait) return listen('好，你慢慢讲，我听着。');
       if (chat && !prior) return null;
       if (/^我还(?:没说完|没讲完|想说|想讲)$/.test(s) || (prior?.step === 'listen' && /^(?:嗯嗯?|还有)$/.test(s))) {
         return listen('我在听呢。');
@@ -4721,7 +4732,7 @@ function reply(raw){
       const feeling = '(委屈|生气|难过|伤心|失落|尴尬|着急|紧张|害怕|不开心|难受)';
       const correction = new RegExp('^(?:不对)?(?:我)?(?:不是|没有|没)' + feeling + '(?:而是|其实是|我是|是|我只是|我其实是)');
       const rest = s.replace(correction,'');
-      const named = new RegExp('^(?:我)?(?:现在|刚才|当时|其实)?(?:只是|就是)?(?:觉得|感觉)?(?:很|有点|有一点|特别|好|太|挺|真的)?' + feeling + '(?:了|的|呀|啊)?$').exec(rest);
+      const named = new RegExp('^(?:我)?(?:现在|刚才|当时|其实)?(?:只是|就是|还是)?(?:觉得|感觉)?(?:很|有点|有一点|特别|好|太|挺|真的)?' + feeling + '(?:了|的|呀|啊)?$').exec(rest);
       if (!named) return null;
       const word = named[1];
       if (rest !== s) return listen('嗯，你说的是' + word + '。谢谢你告诉我。');
@@ -4876,7 +4887,7 @@ function reply(raw){
       }
       const chat = state.stage === 'chat';
       const words = message.replace(/[，,。！!\s]/g,'');
-      const request = chat && state.practice && asksForCompany(words) ? '教我说' : message;
+      const request = chat && state.practice && (asksForCompany(words) || asksForIdeas(words)) ? '教我说' : message;
       if (chat && asksForStory(message)) state.practice = null;
       const turn = practiceFollowUp(message) || listeningTurn(message) ||
         teasingTurn(request.replace(/[，,。！？!?\s]/g, '')) || repairTurn(request) || playTurn(request) ||

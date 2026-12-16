@@ -50,6 +50,45 @@ test('a listening detour preserves the child’s request and respects a revised 
   }
 });
 
+test('declining advice wins over embedded requests, but asking later uses the same concern', async () => {
+  for (const [story,request,expected] of [
+    ['他们不带我玩','我该怎么跟他们说呀？',/下一轮.*一起玩/],
+    ['明明轮到我了','你有什么好主意吗？',/排到谁/],
+    ['他拿了我的橡皮，我想拿回来','现在你可以给我出个主意了',/橡皮还给我/],
+    ['我把同桌的积木弄倒了','我现在想听听你的建议',/积木.*搭回去/],
+    ['他们给我起外号，我不喜欢','你有什么好办法吗',/叫我的名字/],
+  ]) {
+    const calls=[];
+    const chat=dialog({fetch:async(_,options)=>{calls.push(JSON.parse(options.body));throw Error('offline')}});
+    chat.state.stage='chat';
+    await chat.send(story);
+    for (const line of ['我不想让你教我怎么说','你可以先听我讲完吗？','我不需要你帮我想办法','我想自己想办法']) {
+      const reply=await chat.send(line);
+      assert.doesNotMatch(reply,/试试|练一句|应该|“|？/,line);
+      assert.equal(chat.state.practice?.step,'listen',line);
+    }
+    assert.match(await chat.send(request),expected,story);
+    assert.match(await chat.send('算了，我不想练了'),/先不练/);
+    assert.match(await chat.send('我还是有点委屈'),/委屈/);
+    assert.match(await chat.send('我不想讲了'),/停在这里/);
+    assert.equal(calls.length,0);
+  }
+});
+
+test('a child can ask to be heard before giving the story and decide when to invite ideas', async () => {
+  const chat=dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  assert.match(await chat.send('我只是想让你听我说'),/听/);
+  assert.doesNotMatch(await chat.send('同桌拿走了我的彩笔'),/？|试试|练/);
+  await chat.send('我想让他先问我');
+  for (const words of ['我不想听建议','我想自己试试','你先别给我出主意','我不需要建议','我先不想听你的建议','我自己想办法']) {
+    assert.doesNotMatch(await chat.send(words),/？|练一句|试试|“/);
+    assert.equal(chat.state.practice?.noun,'彩笔');
+  }
+  assert.match(await chat.send('你能给我一个建议吗？'),/彩笔.*先问我/);
+  assert.equal(chat.state.cloudHistory.at(-2).content,'你能给我一个建议吗？');
+});
+
 test('a correction cancels the previous suggestion, then the child can give a new reason', async () => {
   const chat = dialog();
   Object.assign(chat.state,{stage:'chat',deviceOnly:true});
