@@ -25,9 +25,11 @@ export async function decodeTurn(pcm,infer) {
   const intact=first.split(/�+/);
   const start=pcm.findIndex(x=>Math.abs(x)>.015);
   if (start<0 || intact.join('').length<2) return '';
-  // Allow about 150 ms of lead-in. Never remove more than the gate's
-  // half-second pre-roll, even if the first syllable was very quiet.
-  const shift=Math.max(-8000,2440-start);
+  // A broken final character can land on the same chunk boundary again.
+  // Offset the retry by half a 640 ms block for these endings only.
+  // Keep the existing limit on trimming the gate's half-second pre-roll.
+  const lead=first.endsWith('�') ? 5120 : 2440;
+  const shift=Math.max(-8000,lead-start);
   const aligned=new Float32Array(pcm.length+shift);
   aligned.set(pcm.subarray(Math.max(0,-shift)),Math.max(0,shift));
   const second=await infer(aligned);

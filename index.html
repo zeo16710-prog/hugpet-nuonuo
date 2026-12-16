@@ -4277,6 +4277,10 @@ function reply(raw){
       // A request for thinking time must not consume a conversational turn.
       // Only peel a leading hesitation off an explicit request to end the call.
       const words = text.replace(/[，,。！!？?～~…\s]/g,'').replace(/^(?:嗯+|那个)?(?:诺诺)?/,'');
+      if (/^我想自己想一会[儿而耳]?$/.test(words)) {
+        if (pending) return {pending};
+        return {text:words.replace(/一会[而耳]$/,'一会儿')};
+      }
       const afterThought = words.replace(/^(?:你?等(?:我?一下|一?等))?(?:你?让)?我想一?想(?:但(?:是)?)?/,'');
       if (afterThought && afterThought !== words && wantsPause(afterThought)) return {text:afterThought};
       const command = spokenControl(text);
@@ -4900,6 +4904,7 @@ function reply(raw){
       // Resolve it before the practice handler looks for those words.
       if (state.stage === 'chat' && state.voiceLocal && state.source === 'voice') {
         const words = s.replace(/[?？]/g,'').replace(/(?:好不好|好吗|行吗|可以吗|啦|呀|啊|吗)$/,'');
+        if (/^我想自己想一会儿?$/.test(words)) return '好，你慢慢想。我就在这儿。';
         if (/^(?:你(?:能不能|可以|可不可以)?)?先?(?:别|不要)(?:一直|再|老是?|总是?)问我(?:想不想练|要不要练|怎么说)?了?$/.test(words)) {
           return '好，我先不问了。你想说的时候，我听着。';
         }
@@ -5752,7 +5757,7 @@ function reply(raw){
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
-            callModule = await import('./speech/call.mjs?v=2');
+            callModule = await import('./speech/call.mjs?v=3');
             if (document.hidden || !input.isConnected) return;
             callButton.textContent = '开麦聊天';
             callButton.dataset.confirm = 'yes';

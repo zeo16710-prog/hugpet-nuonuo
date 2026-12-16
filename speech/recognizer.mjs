@@ -1,4 +1,4 @@
-import {createDecoder} from './engine.mjs?v=2';
+import {createDecoder} from './engine.mjs?v=3';
 
 async function load(name) {
   const response=await fetch(new URL(name,import.meta.url),{cache:'force-cache'});

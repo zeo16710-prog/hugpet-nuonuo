@@ -386,6 +386,46 @@ test('a damaged byte sequence gets one local retry, never deleting clear words',
   }
 });
 
+test('a broken ending gets one shifted retry, keeping every already recognized syllable',async()=>{
+  const pcm=new Float32Array(16000);
+  pcm[2495]=.25;
+  for (const [first,second,expected] of [
+    ['我想自己想一会�','我想自己想一会而','我想自己想一会而'],
+    ['我不想说�','我想说了',''],
+    ['我不想说�','我不想说',''],
+    ['我不想说�','我不想说了','我不想说了'],
+    ['我不想说�','我不想说�',''],
+    ['我不想说�','我不想说我们再来一次','']
+  ]){
+    const starts=[];
+    const result=await decodeTurn(pcm,async samples=>{
+      starts.push(samples.findIndex(x=>x>.1));
+      return starts.length===1 ? first : second;
+    });
+    assert.deepEqual(starts,[2495,5120]);
+    assert.equal(result,expected);
+  }
+  let calls=0;
+  assert.equal(await decodeTurn(new Float32Array(16000),async()=>{calls++;return '我想�'}),'');
+  assert.equal(calls,1);
+});
+
+test('a request for thinking time retains the spoken thread and never rewrites negation',async()=>{
+  const d=dialogue();
+  const {collectSpokenWords:collect}=d;
+  await d.send('他拿走了我的彩笔');
+  for(const phrase of ['我想自己想一会而','我想自己想一会耳','我想自己想一会儿','我想自己想一会']){
+    assert.equal(collect(phrase,'他拿走了').pending,'他拿走了');
+    assert.match(collect(phrase).text,/^我想自己想一会儿?$/);
+  }
+  assert.match(await d.send(collect('我想自己想一会而').text),/慢慢想/);
+  assert.match(await d.send('我想把它拿回来'),/彩笔/);
+  for(const phrase of ['我不想自己想一会儿','他说我想自己想一会而','我想自己想一会而且我想回家']){
+    assert.equal(collect(phrase).text,phrase);
+  }
+  assert.ok(d.wantsPause(collect('我不想说了','他拿走了').text));
+});
+
 test('spoken drawing references track a colour correction and end at a topic switch',async()=>{
   const d=dialogue();
   assert.match(await d.send('我今天换了一只小猫'),/没听准/);
