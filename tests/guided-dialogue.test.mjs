@@ -332,6 +332,66 @@ test('repeated teasing and unsuccessful help-seeking stay local across turns and
   assert.doesNotMatch(await chat.send('他们每天都这样'),/老师|大人/);
 });
 
+test('worry about being called a tattletale is not a report that an adult refused help', async () => {
+  for (const worry of ['我怕他们说我告状','我怕被说是告状','这算不算告状呀？','要是老师不相信我怎么办','我担心老师不信我']) {
+    const chat = dialog();
+    Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+    await chat.send('他们天天笑我');
+    const response = await chat.send(worry);
+    assert.match(response,/老师|大人/,worry);
+    assert.doesNotMatch(response,/已经求助过|另一位|再找/,worry);
+    assert.equal(chat.state.cloudHistory.length,0);
+  }
+});
+
+test('a child can pause, ask for a private opening and stop after practising it without leaving the device', async () => {
+  const calls=[];
+  const chat=dialog({fetch:async(_,options)=>{calls.push(JSON.parse(options.body));throw Error('offline')}});
+  chat.state.stage='chat';
+  await chat.send('他们天天给我起外号');
+  assert.match(await chat.send('我怕'),/怕|害怕/);
+  assert.match(await chat.send('我怕他们说我告状'),/帮忙|求助/);
+  assert.match(await chat.send('你能帮我告诉老师吗'),/不能替你/);
+  assert.match(await chat.send('那怎么说呀'),/老师.*单独/);
+  assert.match(await chat.send('能不能帮我写一句'),/写.*老师/);
+  assert.match(await chat.send('老师，我需要帮忙。能单独跟您说吗？'),/清楚|明白/);
+  assert.match(await chat.send('我不想练了'),/停|不练/);
+  assert.equal(calls.length,0);
+  await chat.send('你喜欢什么颜色');
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].history,[]);
+});
+
+test('a first report can be followed by an adult dismissal without assuming one in advance', async () => {
+  for (const dismissal of ['老师没理我','老师说让我自己解决','老师说我太敏感了','老师说别理他们']) {
+    const chat = dialog();
+    Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+    await chat.send('他们总是抢我的笔');
+    const first = await chat.send('我已经告诉老师了');
+    assert.match(first,/告诉|说出来/);
+    assert.doesNotMatch(first,/另一位|没用/);
+    assert.match(await chat.send(dismissal),/另一位/,dismissal);
+    assert.equal(chat.state.cloudHistory.length,0);
+  }
+});
+
+test('listening during support keeps short follow-ups local without confusing other fears or a threat', async () => {
+  const calls = [];
+  const chat = dialog({fetch: async (_,options)=>{calls.push(JSON.parse(options.body));throw Error('offline');}});
+  chat.state.stage='chat';
+  await chat.send('他们每天笑我');
+  assert.match(await chat.send('我只想让你听'),/听/);
+  assert.match(await chat.send('我怕别人说我打小报告'),/帮忙/);
+  assert.match(await chat.send('我还是有点害怕'),/陪/);
+  assert.match(await chat.send('那我要跟老师怎么说呢'),/老师.*单独/);
+  assert.match(await chat.send('我怕告诉老师他们会打我'),/现在就帮我/);
+  assert.match(await chat.send('老师来帮我了'),/有人来帮你/);
+  assert.equal(calls.length,0);
+  assert.doesNotMatch(await chat.send('我怕黑'),/老师|另一位/);
+  assert.deepEqual(calls[0].history,[]);
+  assert.equal(chat.state.supportOpen,false);
+});
+
 test('guided teasing support distinguishes listening, planning, ongoing harm and a welcome nickname', async () => {
   const chat=dialog();
   Object.assign(chat.state,{stage:'event',deviceOnly:true,happened:'同学给我起外号'});

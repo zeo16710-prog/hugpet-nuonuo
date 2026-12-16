@@ -4496,6 +4496,42 @@ function reply(raw){
     function asksForCompany(s) {
       return /^(?:诺诺)?(?:那)?(?:你)?(?:能不能|能|可以|可不可以)?陪我(?:一起)?(?:说|练|练练|说一遍|练一次|练一下)(?:吗|好吗|吧|呀)?[?？]*$/.test(s);
     }
+    function supportFollowUp(s) {
+      const line = s.replace(/^(?:诺诺)?(?:可是|但是|那|可|但)?/,'').replace(/[。！!？?～~…]+$/,'');
+      // Worry about a possible reaction is different from an adult having refused help.
+      if (/(?:我怕|害怕|担心|会不会|要是|如果).{0,10}(?:告状|打小报告)|(?:我|这|这样|找老师|告诉老师)(?:算不算|算|是不是|不是|是)(?:告状|打小报告)(?:吗|呀|啊|呢|吧)?$/.test(line)) {
+        return '你担心别人会怎么说，我听到了。遇到这种事，找信任的大人帮忙是可以的。';
+      }
+      if (/(?:我怕|害怕|担心|要是|如果)(?:老师|妈妈|爸爸|大人).{0,4}(?:不信|不相信|不管)|老师(?:要是|如果|万一)(?:不信|不相信|不管)|老师不(?:相信|信|管)我怎么办/.test(line)) {
+        return '你担心说了没人听。可以先找一位你信任的大人，请他陪你一起说。';
+      }
+      if (!state.supportOpen || state.stage !== 'chat') return '';
+      if (/^(?:我只想让你听|你先听我说|先听我说|你听着就好|我只想说说|我还没说完|我还没讲完)$/.test(line)) {
+        return '好，你慢慢说，我听着。';
+      }
+      if (/^我(?:还是|真的)?(?:有点|有一点|好|很)?(?:害怕|怕|不敢)(?:呀|啊|了)?$/.test(line)) {
+        return '害怕的时候，不用一个人去说。先到你信任的大人身边，让他陪着你。';
+      }
+      if (/^我(?:刚刚?|已经)?(?:告诉(?:过|了)?(?:老师|妈妈|爸爸|家长)|(?:跟|和)(?:老师|妈妈|爸爸|家长)说(?:过)?)(?:了|啦)?$/.test(line)) {
+        return '你已经把这件事说出来了。后来的事，你愿意讲，我就听。';
+      }
+      if (/^(?:老师|爸爸|妈妈)(?:已经|来|过来|愿意|答应)?帮我(?:了|啦)$/.test(line)) {
+        return '有人来帮你了。你不用自己扛着这件事。';
+      }
+      if (/^(?:我)?(?:要|该|可以)?(?:(?:跟|和|对)老师)?怎么(?:说|开口)(?:呀|啊|呢|好)?$/.test(line)) {
+        return '可以先说：“老师，我需要帮忙。能单独跟您说吗？”';
+      }
+      if (/^(?:你)?(?:能不能|可以|能|可不可以)?帮我写(?:一句话?|张纸条|一张纸条)(?:吗|好吗|呀)?$/.test(line)) {
+        return '可以写：“老师，我需要帮忙。我想找个安静的地方，单独跟您说。”';
+      }
+      if (/^老师我需要帮忙(?:能单独跟您说吗)?$/.test(line)) {
+        return '这句话说得很清楚。你可以把它说给老师听，也可以写下来。';
+      }
+      if (/^(?:我)?(?:先|现在)?(?:不想再?练|不练)(?:了|啦|了吧)?$/.test(line)) {
+        return '好，我们停下来，不练了。';
+      }
+      return '';
+    }
     function peerSupportLine(message) {
       const s = String(message || '').replace(/[，,。\s]/g, '');
       const urgent = /不想活|想死|自杀|伤害自己|割腕|有人打我(?!电话|的电话)|被打了|威胁我|性侵|摸我私处|带我走/.test(s);
@@ -4508,12 +4544,14 @@ function reply(raw){
       const teasing = teasingTopic(s);
       const earlier = teasingContext();
       if ((state.stage === 'chat' && state.supportOpen) || earlier || teasing) {
+        const followUp = supportFollowUp(s);
+        if (followUp) return followUp;
         const request = adultHelpRequest(s);
         if (request) return request;
         if (asksForCompany(s)) return '我们在这里练一句就好：“老师，我需要帮忙。能单独跟您说吗？”';
         if (asksForNote(s)) return '可以写：“老师，有件事我不敢当着大家说。我需要帮忙，能单独聊聊吗？”';
         if (/(?:老师|大人|爸爸|妈妈|家长|他们|他|她|没人)(?:都|也|却|还是)?(?:不管|没管|不信|不相信|不帮|没帮|没理|不理|说我告状|说我想太多)|老师说.{0,6}(?:开玩笑|闹着玩)|告诉.{1,5}没用|没人帮我/.test(s) ||
-            (state.supportOpen && (triedWithoutSuccess(s) || /说了也没用/.test(s)))) {
+            (state.supportOpen && (triedWithoutSuccess(s) || /说了也没用|老师说(?:让)?(?:我自己解决|我太敏感了?|别理他们|不要理他们)/.test(s)))) {
           return '谢谢你告诉我。请再找另一位信任的大人，说：“我已经求助过了，还需要帮忙。”';
         }
         if (/不敢说|不敢告诉|怕告状|怕被笑|害怕说|说不出口|怎么跟老师说/.test(s)) {
