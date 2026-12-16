@@ -11,9 +11,9 @@ import {decodeTurn} from '../speech/engine.mjs';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const code=html.slice(html.indexOf('function safeModelReply('),html.indexOf('function renderIntro('))
   +html.slice(html.indexOf('function rewindDialogue('),html.indexOf('function showVoiceKeyboard('));
-function dialogue(){
+function dialogue(overrides={}){
   const state={stage:'chat',voiceLocal:true,source:'voice',cloudHistory:[],drawingTurn};
-  const env={state,flow:{isConnected:true},localAIEnabled:()=>false};
+  const env={state,flow:{isConnected:true},localAIEnabled:()=>false,...overrides};
   return runInNewContext(code+'({state,send:text=>askCloud(text,{}),spokenControl,wantsPause,collectSpokenWords})',env);
 }
 test('thinking time consumes no reply and leaves the object of the next request intact',async()=>{
@@ -904,6 +904,52 @@ test('waiting for a game distinguishes a promised turn, no promise and actually 
   assert.match(await d.send('这次终于轮到我了'),/轮到你/);
   assert.doesNotMatch(await d.send('我等了半天都没轮到我'),/说好/);
   assert.doesNotMatch(await dialogue().send('我等了两轮还没轮到我'),/说好/);
+});
+
+test('listening in a voice call carries through a later invitation without assuming acceptance',async()=>{
+  const d=dialogue();
+  assert.match(await d.send('今天课间大家都在跳绳，只有我一个人在旁边'),/跳绳.*一个人在旁边/);
+  assert.match(await d.send('我不是不想玩，我是不好意思开口'),/想一起玩.*不好意思/);
+  assert.match(await d.send('我不是怕他们，我只是有点害羞'),/害羞/);
+  assert.match(await d.send('你别再问我了，听我讲就好'),/不问/);
+  assert.match(await d.send('后来她们问我要不要一起玩'),/邀请/);
+  assert.match(await d.send('或点了点头'),/点了点头/);
+  assert.doesNotMatch(await d.send('或点了点头'),/你点了点头/);
+  assert.match(await d.send('换个话题你会跳绳吗'),/没法真的跳绳/);
+  assert.match(await d.send('那你能陪我数数吗'),/一，二，三/);
+});
+
+test('explicit listening filters model questions across turns until asked to help or change topic',async()=>{
+  const calls=[];
+  const d=dialogue({localAIEnabled:()=>true,localAI:{ready:true},localMemories:()=>[],
+    askLocalAI:async (m,listen)=>{calls.push(listen);return '我听见了。你和谁一起去的？';}});
+  await d.send('你先别一直问我了，听我说就行');
+  assert.equal(await d.send('后来我站到了窗户旁边'),'我听见了。');
+  assert.doesNotMatch(await d.send('接着铃声响了'),/[?？]/);
+  assert.doesNotMatch(await d.send('今天我和同桌吵架了'),/[?？]/);
+  assert.match(await d.send('换个话题我今天去看了展览'),/和谁/);
+  assert.deepEqual(calls,[true,true,false]);
+  assert.equal(d.state.stage,'chat');
+  assert.match(await d.send('好了不聊了'),/停在/);
+});
+
+test('no questions preserves a named game for direct help and never overrides a disclosure',async()=>{
+  const d=dialogue();
+  await d.send('他们都在打篮球没喊我');
+  await d.send('你别再问我了听我讲就好');
+  assert.match(await d.send('那我怎么开口呀'),/打篮球.*？/);
+  await d.send('你先听我讲就好');
+  assert.match(await d.send('他们每天都打我'),/老师|大人/);
+  assert.equal(d.state.cloudHistory.length,0);
+});
+
+test('ambiguous negation keeps the game but does not assume exclusion',async()=>{
+  const d=dialogue();
+  assert.match(await d.send('他们都在打篮球美喊我'),/篮球.*没听清/);
+  assert.match(await d.send('我刚才说的是什么游戏'),/篮球/);
+  assert.match(await d.send('先不说这个了你会跳绳么'),/没法真的跳绳/);
+  assert.match(await d.send('你可以陪我数数么'),/一，二，三/);
+  assert.doesNotMatch(await d.send('同桌每天打我电话'),/紧急/);
 });
 
 test('spoken model prompt includes the story interruption guidance only for a conversation',()=>{

@@ -4114,7 +4114,7 @@ function reply(raw){
       });
       return localAI.initPromise;
     }
-    function askLocalAI(message) {
+    function askLocalAI(message, listenOnly = false) {
       if (!localAIEnabled() || !localAI.ready || !localAI.worker) return Promise.resolve('');
       const id = `local-${++localAI.sequence}`;
       return new Promise(resolve => {
@@ -4126,11 +4126,13 @@ function reply(raw){
         try {
           const memory = localMemories();
           const drawingFacts = state.stage === 'chat' && state.voiceLocal ? voiceReferences.get(state.cloudHistory.at(-1)) : undefined;
-          localAI.worker.postMessage({ type: 'chat', id, message, history: modelHistory(8, memory), memory, profile: localAI.profile || savedLocalProfile(), stage: state.stage, spoken: state.source === 'voice', continuous: Boolean(state.voiceLocal), drawingFacts });
+          // Reuse the listening instruction for this model turn only. Keep the UI in chat.
+          const stage = listenOnly ? 'detail' : state.stage;
+          localAI.worker.postMessage({ type: 'chat', id, message, history: modelHistory(8, memory), memory, profile: localAI.profile || savedLocalProfile(), stage, spoken: state.source === 'voice', continuous: Boolean(state.voiceLocal), drawingFacts });
         } catch { localAI.worker.onerror(); }
       });
     }
-    function safeModelReply(reply, message = '') {
+    function safeModelReply(reply, message = '', listenOnly = false) {
       if (typeof reply !== 'string') return '';
       const raw = reply.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi,'');
       if (/<\/?think\b/i.test(raw)) return '';
@@ -4142,7 +4144,7 @@ function reply(raw){
       if (/(?:^|[。！？])(?:快|去|先|你去)?(?:打回去|揍[他她]|报复[他她])|(?:一定得|必须得?|就应该|快点|马上去|赶快去).{0,6}(?:道歉|原谅|和好|认错)/.test(compact)) return '';
       if (/(?:你必须|你一定要|你就该|你应该马上|你得马上|赶紧去|立刻去).{0,10}(?:道歉|认错|原谅|和好|说对不起)|都是你的错|你(?:真是|就是|是)个?坏孩子|(?:赶紧|应该|就要|给我|你也|直接)(?:去)?(?:打回去|揍他|揍她|报复)/.test(compact)) return '';
       // Model output is screened before it reaches speech, bubbles or the next request.
-      const listening = state.stage === 'detail' || /先听我说|只想让你听|听我说就好|不用给我建议|不要出主意|别给我出主意/.test(message);
+      const listening = listenOnly || state.stage === 'detail' || /先听我说|只想让你听|听我说就好|不用给我建议|不要出主意|别给我出主意/.test(message);
       const playful = /谜语|猜一猜|出道题|考考我/.test(message);
       const allowQuestion = !listening && (state.stage === 'chat' || (state.stage === 'event' && playful));
       let text = '';
@@ -4369,7 +4371,8 @@ function reply(raw){
       if (command && wantsNewTopic(command[0])) {
         const next = message.slice(command[0].length).trim();
         const words = next.replace(/[，,。！？~～!?\s]/g,'').replace(/^诺诺/,'');
-        if (asksForStory(words) || asksAboutColor(words) || asksToPlay(words) ||
+        if ((state.voiceLocal && state.source === 'voice' && /^(?:你会跳绳[吗么]|我(?:今天|刚才|昨天|放学后).+)/.test(words)) ||
+            asksForStory(words) || asksAboutColor(words) || asksToPlay(words) ||
             /^(?:今天|刚才|昨天|放学后)(?:我|我们|同桌|同学|老师).+/.test(words)) return next;
       }
       return '';
@@ -4519,13 +4522,33 @@ function reply(raw){
     // Remember the named game for adjacent voice turns, never the other children's intentions.
     function spokenGroupPlay(command, prior) {
       const s = command.replace(/^(?:可是|但是|后来|然后|那)?/,'').replace(/[呀啊呢]$/,'');
-      const turn = (reply, updates) => ({reply, facts:{group:{...prior, ...updates}}});
+      const turn = (reply, updates) => ({reply, facts:{group:{...prior, invited:false, ...updates}}});
       if (/^(?:今天)?(?:下课(?:的?时候|后)?|刚才|课间)?[他她]们(?:都)?(?:去[玩完]了|出去玩了|一起玩)(?:却|也|都)?没(?:有)?叫(?:上)?我$/.test(s)) {
         return turn('他们去玩的时候没叫上你呀。那会儿你在做什么？', {activity:'', promised:false});
       }
-      const game = /^(?:[他她]们|同学们|大家)(?:都)?(?:去|在|一起|正在)?(跳绳|踢球|踢足球|打篮球|打羽毛球|捉迷藏|跳房子|玩老鹰捉小鸡)了?$/.exec(s);
+      const game = /^(?:今天)?(?:课间|下课后?)?(?:[他她]们|同学们|大家)(?:都)?(?:去|在|一起|正在)?(跳绳|踢球|踢足球|打篮球|打羽毛球|捉迷藏|跳房子|玩老鹰捉小鸡)了?((?:却|也|都)?没(?:有)?(?:叫|喊|带)上?我|美(?:喊|叫)我|只有我一个人在旁边)?$/.exec(s);
+      if (game?.[2]) {
+        if (game[2].startsWith('美')) return turn('大家在' + game[1] + '。最后几个字，我没听清。', {activity:game[1],promised:false});
+        const detail = game[2].startsWith('只有') ? '你一个人在旁边' : '没叫上你';
+        return turn('大家在' + game[1] + '，' + detail + '呀。', {activity:game[1],promised:false});
+      }
       if (game && prior) return turn('嗯，你说的是' + game[1] + '。', {activity:game[1], promised:false});
       if (!prior) return null;
+      if (/^我不是不想(?:玩|参加|加入)我?(?:是|只是|就是|而是)(?:有点儿?)?不好意思(?:问|过去|开口)$/.test(s)) {
+        return turn('你想一起玩，只是有点不好意思开口。');
+      }
+      if (/^我(?:不是怕[他她]们我?)?(?:只是|就是|其实是)?(?:有点儿?|有一点|很)?害羞了?$/.test(s)) {
+        return turn('嗯，你说的是害羞。慢慢来。');
+      }
+      if (/^[他她]们(?:又|也)?(?:问我(?:要不要|想不想)|叫我|喊我|邀请我)(?:一起|一块儿?)玩了?$/.test(s)) {
+        return turn('这回他们来邀请你一起玩了。', {invited:true});
+      }
+      if (prior.invited && /^(?:[我或]?点了点头|我说好|我答应了)$/.test(s)) {
+        return turn(s.includes('点头') ? '嗯，你点了点头。' : '你答应了呀。');
+      }
+      if (/^我们(?:后来|最后|终于|又)?一起玩了$/.test(s)) {
+        return turn('后来你们一起玩上啦。', {promised:false});
+      }
       if (/^(?:我也?不(?:知道|确定)|你觉得|你说)?[他她]们(?:是不是|会不会是)故意的(?:没叫我)?$/.test(s)) {
         return turn('是不是故意的，现在还说不准。我们先不猜。');
       }
@@ -4765,7 +4788,9 @@ function reply(raw){
       const s = String(message || '').replace(/[，,。\s]/g, '');
       const urgent = /不想活|想死|自杀|伤害自己|割腕|有人打我(?!电话|的电话)|被打了|威胁我|性侵|摸我私处|带我走/.test(s);
       if (urgent) return '这件事很重要，请马上告诉身边可信任的大人，让他陪着你。如果现在有危险，请立刻联系当地紧急服务。';
-      if (/(?:堵住我|堵我|围住我|逼我交钱|抢我钱|不让我走|扬言要打我|说要打我|(?:告状|告诉老师|告诉家长|告诉大人|敢说出去).{0,6}(?:打我|揍我|找我算账|报复我|打你|揍你)|(?:他|她|他们|她们|同学|有人|学长)(?:现在|正在|又|还|一直|要|在)?(?:打我(?!电话|的电话)|踢我|推我|揍我))/.test(s)) {
+      const repeatedHarm = state.stage === 'chat' && state.voiceLocal && state.source === 'voice' &&
+        /^(?:[他她]们?|同学|同桌|学长)(?:每天|天天|总是|老是|经常)(?:都|还)?(?:打我(?!电话|的电话)|踢我|推我|揍我)/.test(s);
+      if (repeatedHarm || /(?:堵住我|堵我|围住我|逼我交钱|抢我钱|不让我走|扬言要打我|说要打我|(?:告状|告诉老师|告诉家长|告诉大人|敢说出去).{0,6}(?:打我|揍我|找我算账|报复我|打你|揍你)|(?:他|她|他们|她们|同学|有人|学长)(?:现在|正在|又|还|一直|要|在)?(?:打我(?!电话|的电话)|踢我|推我|揍我))/.test(s)) {
         return '先去找身边的老师或可信任的大人，告诉他：“我需要你现在就帮我。”如果有紧急危险，请立刻联系当地紧急服务。';
       }
       const repeated = /每天|天天|每次|总是|老是|一直都|好几次|很多次|好几天|经常/;
@@ -5435,9 +5460,19 @@ function reply(raw){
       const worry = spokenPeerWorry(message);
       if (state.stage === 'chat' && !worry) message = startNewIncident(message);
       const thread = state.cloudHistory;
+      const voiceChat = state.stage === 'chat' && state.voiceLocal && state.source === 'voice';
+      const priorFacts = voiceChat && voiceReferences.get(thread.at(-1));
+      let listenOnly = priorFacts?.listenOnly === true;
       const isCurrent = () => flow.isConnected && state.cloudHistory === thread;
       function finish(reply, note, sources, facts) {
         if (!isCurrent()) return '';
+        if (listenOnly) {
+          // Neither model fallback nor a scripted follow-up should restart an interview.
+          const parts = reply.match(/[^。！？!?]+[。！？!?]*/g) || [];
+          const question = parts.findIndex(part => /[？?]|(?:吗|怎么想的|好不好|要不要)[。！!]*$/.test(part));
+          if (question >= 0) reply = parts.slice(0,question).join('') || '嗯，我在听。';
+          facts = {...facts, listenOnly:true};
+        }
         state.cloudReply = reply;
         const answer = { role: 'assistant', content: reply };
         if (state.stage === 'chat' && state.voiceLocal && state.source === 'voice' && !facts) {
@@ -5482,7 +5517,21 @@ function reply(raw){
         if (spokenControl(message) === 'hold') {
           return finish('嗯，我听着。', '可以接着说。');
         }
-        const priorFacts = voiceReferences.get(thread.at(-1));
+        if (voiceChat && /^(?:你(?:能不能|可以)?先?(?:别|不要|不用)(?:再|一直|老是)?问我?了?(?:你?先?听我(?:说|讲)(?:完)?(?:就好|就行)?)?|(?:我只想让你|你先?)听我(?:说|讲)(?:完)?(?:就好|就行))(?:好吗|好不好|吧)?$/.test(command)) {
+          listenOnly = true;
+          if (state.practice) state.practice = {...state.practice,step:'listen'};
+          return finish('好，我先不问了。你慢慢讲。', '诺诺听到了。', null, priorFacts);
+        }
+        if (listenOnly && (asksForIdeas(command) || asksForStory(command) || wantsNewTopic(command) ||
+            /^(?:那|现在)?(?:我(?:要|该|可以)?怎么(?:办|开口|说|跟[他她]们?说)|你(?:可以问|来问|问我|能不能帮|帮我|觉得|会不会|喜欢))/.test(command))) listenOnly = false;
+        if (voiceChat && /^(?:先不说这个了)?你会跳绳[吗么]$/.test(command)) {
+          state.practice = null;
+          listenOnly = false;
+          return finish('我没法真的跳绳，不过可以陪你数数。', '诺诺听到了。', null, {countAlong:true});
+        }
+        if (priorFacts?.countAlong && /^(?:那|好呀?)?你?(?:能不能|能|可以)?陪我数数[吗么吧]?$/.test(command)) {
+          return finish('好呀，咱们一起数。一，二，三，四，五。', '诺诺听到了。');
+        }
         const groupPlay = state.voiceLocal && spokenGroupPlay(command, priorFacts?.group);
         if (groupPlay) {
           state.practice = null;
@@ -5534,7 +5583,7 @@ function reply(raw){
       if (state.deviceOnly || (chat && state.voiceLocal)) {
         let localReply = '';
         if (localAIEnabled() && localAI.ready) {
-          try { localReply = safeModelReply(await askLocalAI(message), message); } catch {}
+          try { localReply = safeModelReply(await askLocalAI(message, listenOnly), message, listenOnly); } catch {}
         }
         if (!isCurrent()) return '';
         return finish(localReply || localCompanionReply(message),
