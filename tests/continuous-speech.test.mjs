@@ -217,11 +217,44 @@ test('a feeling joined to an unfinished return stays with the spoken item',async
 });
 
 test('do not give the speaker someone else’s feeling or infer a denied feeling',async()=>{
-  for(const text of ['我还没拿回来不过我不着急','他还没还我他很着急','他说我没拿回来心里着急','是他着急我没有着急']){
+  for(const text of ['他还没还我他很着急','他说我没拿回来心里着急','是他着急我没有着急']){
     const d=dialogue();
     await d.send('他拿走了我的彩笔');
     assert.doesNotMatch(await d.send(text),/你心里.*着急|你还是.*着急/);
     assert.doesNotMatch(await d.send('你还记得后来怎么了吗'),/着急/);
+  }
+});
+
+test('an explicit denial stays negative and never becomes a positive feeling in recall',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  for (const [line,expected] of [
+    ['我还没拿回来不过我不着急',/还没拿回彩笔.*不着急/],
+    ['他已经还给我了我现在不着急了',/拿回了彩笔.*不着急/]
+  ]){
+    assert.match(await d.send(line),expected);
+    assert.match(await d.send('你还记得后来怎么了吗'),expected);
+  }
+});
+
+test('short spoken repairs replace the feeling but keep the active item and outcome',async()=>{
+  for (const [start,expected] of [['他已经还给我了可是我还是有点着急',/拿回了橡皮/],['我还没拿回来呢心里有点着急',/还没拿回橡皮/]]){
+    const d=dialogue();
+    await d.send('他拿走了我的橡皮');
+    await d.send(start);
+    await d.send('我不是着急，我是有点委屈');
+    const line=await d.send('后来怎么了');
+    assert.match(line,expected);
+    assert.match(line,/有点委屈/);
+    assert.doesNotMatch(line,/着急/);
+    await d.send('其实我现在没那么委屈了');
+    assert.match(await d.send('你还记得后来怎么了吗'),/橡皮.*没那么委屈/);
+    assert.match(await d.send('是他委屈我没有委屈'),/委屈的是他/);
+    const remembered=await d.send('后来怎么了');
+    assert.match(remembered,expected);
+    assert.doesNotMatch(remembered,/委屈/);
+    await d.send('换个话题我想听一个故事');
+    assert.doesNotMatch(await d.send('后来怎么了'),/橡皮/);
   }
 });
 

@@ -4792,6 +4792,11 @@ function reply(raw){
         back:'你想把自己的' + noun + '拿回来。'
       }[prior.spokenWish] || '我记得你说了' + noun + '。你想怎么做，我还不确定。';
     }
+    const spokenFeelingWords = '生气|难过|委屈|伤心|不开心|难受|担心|着急|急|失落|尴尬|紧张|害怕';
+    const feelingTail = new RegExp('(?:可是|可|但是|但|不过)?(?:我(?:现在)?(?:心里)?|心里)(?:还是|还|仍然)?(?:觉得|感觉)?(有点|很|有一点|特别|挺|好|没那么|不那么|不)?(' + spokenFeelingWords + ')了?$');
+    const feelingRepair = new RegExp('^我?(?:不是|没有|没)(' + spokenFeelingWords + ')(?:而是|其实是|我是|是|我只是|我其实是)(?:我)?(?:觉得|感觉)?(有点|很|有一点|特别|挺|好)?(' + spokenFeelingWords + ')了?$');
+    const feelingOwner = new RegExp('^是([他她])(' + spokenFeelingWords + ')我(?:没有|没|不)\\2了?$');
+    const spokenFeeling = (degree,word) => (degree || '') + (word === '急' ? '着急' : word);
     // An agreement is not a handover. Keep the latest update on the spoken
     // exchange only, so a finished dispute no longer triggers rehearsal.
     function spokenReturnUpdate(s, prior, last) {
@@ -4803,8 +4808,22 @@ function reply(raw){
       if (recall && !last) return null;
       // A spoken feeling can follow the event without punctuation. Match a
       // first-person cue and require the part before it to be a complete event.
-      const feeling = /(?:可是|可|但是|但|不过)?(?:我(?:现在)?(?:心里)?|心里)(?:还是|还|仍然)?(?:觉得|感觉)?(有点|很|有一点|特别|挺|好)?(生气|难过|委屈|伤心|不开心|难受|担心|着急|急)了?$/.exec(words);
+      const feeling = feelingTail.exec(words);
       const event = feeling ? words.slice(0,feeling.index).replace(/[呢呀啊]$/,'') : words;
+      if (last && !recall) {
+        // A correction replaces just the feeling, even after rehearsal ended.
+        const owner = feelingOwner.exec(words);
+        if (owner) return {line:'哦，' + spokenFeeling('',owner[2]) + '的是' + owner[1] + '。我听清了。',update:{...last,emotion:''}};
+        const repair = feelingRepair.exec(words);
+        if (repair) {
+          const emotion = spokenFeeling(repair[2],repair[3]);
+          return {line:'嗯，你觉得' + emotion + '。这次我听清了。',update:{...last,emotion}};
+        }
+        if (feeling && !event) {
+          const emotion = spokenFeeling(feeling[1],feeling[2]);
+          return {line:'嗯，你现在' + emotion + (words.endsWith('了') ? '了' : '') + '。我听着呢。',update:{...last,emotion}};
+        }
+      }
       let status;
       if (recall) status = last.status;
       else if (/^[他她](?:已经)?(?:答应|同意)(?:会|要|等会儿?|明天|一会儿?)?还给?我了?$/.test(event)) status = 'promised';
@@ -4815,11 +4834,14 @@ function reply(raw){
       else if (/^(?:如果|要是|假如)[他她]还给?我了$/.test(event)) {
         return {line:'要是拿回了' + noun + '，你可以先收好。想不想再说，听你的。',update:last};
       } else return null;
-      const emotion = recall ? last.emotion : feeling ? (feeling[1] || '') + (feeling[2]==='急' ? '着急' : feeling[2]) : '';
+      const emotion = recall ? last.emotion : feeling ? spokenFeeling(feeling[1],feeling[2]) : '';
       const update = {noun,status,emotion};
       const fact = status === 'promised' ? '对方答应把' + noun + '还给你' :
         status === 'planned' ? '对方说会把' + noun + '还给你' :
         status === 'waiting' ? '你还没拿回' + noun : '你拿回了' + noun;
+      if (/^(?:不(?!开心)|没那么)/.test(emotion)) {
+        return {line:(recall ? '你说，' : '') + fact + '，你现在' + emotion + '。',update};
+      }
       if (status === 'waiting' && emotion) {
         const line = recall ? '你说，' + fact + '，心里' + emotion + '。' :
           '你心里' + emotion + '，' + noun + '还没回到你手里。我听着呢。';
