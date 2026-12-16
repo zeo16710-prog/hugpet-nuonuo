@@ -16,6 +16,35 @@ function dialogue(){
   const env={state,flow:{isConnected:true},localAIEnabled:()=>false};
   return runInNewContext(code+'({state,send:text=>askCloud(text,{}),spokenControl,wantsPause,collectSpokenWords})',env);
 }
+test('thinking time consumes no reply and leaves the object of the next request intact',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  for(const phrase of ['等一下我想一想','等我一下让我想想','等一下，我还在想。','你让我想一想',
+    '我还没想好怎么说等我一下','你等一等我想想','诺诺等一下我想想','等等','我想想']){
+    assert.equal(d.collectSpokenWords(phrase).text,undefined,phrase);
+    assert.equal(d.collectSpokenWords(phrase,'他拿走了').pending,'他拿走了',phrase);
+  }
+  assert.equal(d.state.cloudHistory.length,2);
+  assert.match(await d.send('我想把它拿回来'),/拿回/);
+  assert.match(await d.send('我该怎么跟他说呀'),/彩笔还给我/);
+});
+
+test('a spoken pause can follow a fragment, but quotes and ending requests take precedence',()=>{
+  const d=dialogue();
+  const half=d.collectSpokenWords('他拿走了，等一下，我想一想。');
+  assert.equal(half.pending,'他拿走了');
+  assert.equal(d.collectSpokenWords('我的彩笔',half.pending).text,'他拿走了我的彩笔');
+  for(const phrase of ['让我想想不想聊了','我想一想还是不说了','诺诺，等一下，我想想，关掉麦克风']){
+    const end=d.collectSpokenWords(phrase,half.pending);
+    assert.equal(end.pending,undefined);
+    assert.ok(d.wantsPause(end.text),phrase);
+  }
+  for(const phrase of ['他说让我想一想','他说等一下我想一想','我想自己想一想','我想一想该怎么跟他说',
+    '他说让我想想不想聊了','等一下刚才讲到哪了','我不想等一下']){
+    assert.equal(d.collectSpokenWords(phrase).text,phrase);
+  }
+});
+
 test('speech fragments form a single turn, even after another request to wait',async()=>{
   const d=dialogue();
   const first=d.collectSpokenWords('他拿走了，我还没说完。');

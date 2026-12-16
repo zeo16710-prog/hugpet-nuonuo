@@ -4274,16 +4274,23 @@ function reply(raw){
     // Keep an unfinished thought only inside this microphone session. The
     // control phrase itself never goes to a model or into conversation history.
     function collectSpokenWords(text, pending = '') {
+      // A request for thinking time must not consume a conversational turn.
+      // Only peel a leading hesitation off an explicit request to end the call.
+      const words = text.replace(/[，,。！!？?～~…\s]/g,'').replace(/^(?:嗯+|那个)?(?:诺诺)?/,'');
+      const afterThought = words.replace(/^(?:你?等(?:我?一下|一?等))?(?:你?让)?我想一?想(?:但(?:是)?)?/,'');
+      if (afterThought && afterThought !== words && wantsPause(afterThought)) return {text:afterThought};
       const command = spokenControl(text);
       if (command === 'stop' || wantsPause(text) || wantsNewTopic(text) ||
           nextTopicText(text) || peerSupportLine(text)) return {text};
       if (command === 'repeat' || command === 'slow') return {text, pending, repeat:command};
       if (command === 'hold') return {pending};
-      const wait = /(?:等一下|等等|等会儿)?(?:我还没(?:有)?(?:说|讲)完|你?先听我说完|等我说完|让我说完|你先别说话|别打断我)(?:呢|啊|呀)?(?:等一下|等等|等会儿)?[，,。！!？?～~…\s]*$/.exec(text);
+      if (/^(?:你?等(?:我?一下|一?等)|(?:你?让)?我想一?想|我还在想|我还没想好怎么说(?:等我一下)?)(?:呢|啊|呀|好吗|好不好)?$/.test(words)) return {pending};
+      const thinking = /你?等(?:我?一下|一?等)[，,\s]*(?:(?:你?让)?我想一?想|我还在想)(?:呢|啊|呀)?[，,。！!？?～~…\s]*$/.exec(text);
+      const wait = thinking || /(?:等一下|等等|等会儿)?(?:我还没(?:有)?(?:说|讲)完|你?先听我说完|等我说完|让我说完|你先别说话|别打断我)(?:呢|啊|呀)?(?:等一下|等等|等会儿)?[，,。！!？?～~…\s]*$/.exec(text);
       const before = wait && text.slice(0,wait.index).replace(/[，,。！!\s]+$/,'');
       const quoted = before && /(?:说|说了句|说过|告诉我|问我?|以为|觉得|认为|例如|如果|假如|要是|[“「『"：:])$/.test(before);
       const hold = wait && !quoted;
-      const part = hold ? before : text;
+      const part = hold ? before.replace(/^(?:嗯+|那个)?(?:诺诺)?$/,'') : text;
       const combined = part.startsWith(pending) ? part : pending+part;
       if (hold && combined.length<=160 && !peerSupportLine(combined) && !wantsPause(combined)) {
         return {pending:combined};
