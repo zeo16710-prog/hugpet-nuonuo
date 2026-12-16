@@ -111,6 +111,60 @@ test('empty or interrupted speech never overwrites or submits existing typed tex
   assert.deepEqual(f.sent, []);
 });
 
+test('recording keeps unsent typing for review and replaces only the last voice part on retry', async () => {
+  const f = fixture();
+  f.input.value = '今天';
+  for (let i = 0; i < 2; i++) {
+    await f.start();
+    f.tap();
+    await f.recorders[i].finished;
+    assert.deepEqual(f.sent, []);
+    assert.equal(f.input.value, '今天 合成文字');
+    assert.equal(f.field.hidden, false);
+    assert.equal(f.button.disabled, false);
+    assert.match(f.status.textContent, /还没发送/);
+  }
+});
+
+test('editing an interrupted phrase makes it a protected draft on the next recognition', () => {
+  const f = nativeSpeech();
+  f.instances[0].result(0, ['同桌', false]);
+  f.instances[0].onend();
+  f.input.value = '同学';
+  f.tap();
+  f.instances[1].result(0, ['借了我的尺子', true]);
+  assert.equal(f.input.value, '同学 借了我的尺子');
+  assert.deepEqual(f.sent, []);
+  f.tap();
+  f.instances[2].result(0, ['同学借了我的笔', true]);
+  assert.equal(f.input.value, '同学借了我的笔');
+  assert.deepEqual(f.sent, []);
+});
+
+test('combined input over the limit keeps the original draft without sending a cut sentence', () => {
+  const f = nativeSpeech();
+  f.input.value = '呀'.repeat(159);
+  f.instances[0].result(0, ['明天再说', true]);
+  assert.deepEqual(f.sent, []);
+  assert.equal(f.input.value, '呀'.repeat(159));
+  assert.match(f.status.textContent, /太长/);
+});
+
+test('after a speech network error, a keyboard correction survives retry through recording', async () => {
+  const f = nativeSpeech();
+  f.instances[0].result(0, ['昨天', false]);
+  f.instances[0].onerror({error: 'network'});
+  f.input.value = '今天';
+  f.tap();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.title.textContent, '说完了，看看文字');
+  f.tap();
+  await f.recorders[0].finished;
+  assert.equal(f.input.value, '今天 合成文字');
+  assert.deepEqual(f.sent, []);
+  assert.equal(f.button.disabled, false);
+});
+
 test('unfinished speech opens an editable draft and network failure changes retry mode', () => {
   for (const reason of ['end', 'network']) {
     const f = nativeSpeech(), first = f.instances[0];
