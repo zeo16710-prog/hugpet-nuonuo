@@ -284,6 +284,41 @@ test('planning, asking and borrowing a spare pen never imply getting the origina
   assert.doesNotMatch(await d.send('后来怎么了'),/借来|彩笔|老师/);
 });
 
+test('a short question about either pen preserves both histories and reports uncertainty',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  await d.send('他说明天还给我可我今天就要用');
+  await d.send('老师借给我一只了');
+  assert.match(await d.send('那我自己的呢'),/明天.*不确定/);
+  assert.match(await d.send('你记得我借的是谁的吗'),/老师借给你/);
+  await d.send('我的还在他那呢');
+  assert.match(await d.send('你还记得我自己的拿回来了吗'),/还没拿回来/);
+  await d.send('老师的那只我已经还了');
+  const spare=await d.send('那我借的那只呢');
+  assert.match(spare,/还给老师/);
+  assert.doesNotMatch(spare,/自己的/);
+  await d.send('我自己的那只他还给我了');
+  assert.match(await d.send('后来怎么了'),/还给老师.*自己的那支拿回来了/);
+  assert.match(await d.send('那我自己的呢'),/已经拿回来了/);
+  assert.match(await d.send('那我借的那支呢'),/还给老师/);
+  await d.send('换个话题我想听一个故事');
+  assert.doesNotMatch(await d.send('你记得我借的是谁的吗'),/彩笔|老师/);
+});
+
+test('the person asked or receiving a returned pen is not necessarily its lender',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的铅笔');
+  await d.send('我现在就要用');
+  await d.send('那我先去问老师借一支吧');
+  assert.match(await d.send('谁借给我的'),/不确定/);
+  await d.send('老师说可以借给我');
+  assert.match(await d.send('你还记得我向谁借的吗'),/不确定/);
+  await d.send('同桌借给我一支了');
+  await d.send('我把借来的那支还给老师了');
+  assert.match(await d.send('我跟谁借的'),/同桌借给你/);
+  assert.match(await d.send('那我借的那支呢'),/还给老师/);
+});
+
 test('spoken spare-pen repairs are confined to relevant stationery and the current speaker',async()=>{
   for(const noun of ['书包','水杯','小汽车','橡皮']){
     const d=dialogue();

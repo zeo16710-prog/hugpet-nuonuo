@@ -4861,24 +4861,52 @@ function reply(raw){
       const say = (line,kind,from='',extra={}) => ({
         line,update:{...last,...extra,spare:{kind,from}}
       });
-      if (recall && spare) {
-        const from = spare.from;
-        const event = {
-          plan:'你想先借一支' + noun,
-          asked:'你已经问过' + from + '了',
-          agreed:from + '说可以借给你',
-          borrowed:from ? from + '借给你一支' + noun + '了' : '你借到了一支' + noun,
-          missing:'你还没借到' + noun,
-          declined:'你不想借别人的' + noun,
-          givenBack:'借来的那支' + noun + '已经还给' + from + '了'
-        }[spare.kind];
-        const own = last.status === 'returned' ? '。你自己的那支拿回来了' :
-          last.status === 'waiting' ? '。你自己的那支还没拿回来' : '';
-        return {line:event + own + '。',update:last};
+      if (spare) {
+        const ownQuestion = /^(?:那)?(?:你还?记得)?我自己的(?:那[支只])?(?:拿回来了吗|还回来了吗)?$/.test(words);
+        const spareQuestion = /^(?:那)?(?:我)?借(?:来)?的那[支只]$/.test(words);
+        const lenderQuestion = /^(?:那)?(?:你还?记得)?(?:我借(?:来)?的是谁的|我(?:是)?(?:跟|向|问)谁借的|谁借给我的)吗?$/.test(words);
+        if (lenderQuestion) {
+          // Asking someone or returning a pen to them doesn't establish who lent it.
+          const lender = spare.kind === 'borrowed' ? spare.from : spare.lender;
+          return {line:lender ? '那支' + noun + '是' + lender + '借给你的。' : '是谁借给你的，我还不确定。',update:last};
+        }
+        if (ownQuestion) {
+          const when = last.returnAt ? '你说对方打算' + last.returnAt + '还。' : '';
+          const line = last.status === 'returned' ? '你说自己的那支' + noun + '已经拿回来了。' :
+            last.status === 'waiting' ? '你说自己的那支' + noun + '还没拿回来。' :
+            when + '你自己的那支' + noun + '拿回来没有，我还不确定。';
+          return {line,update:last};
+        }
+        if (/^我自己的那[支只][他她]还给我了$/.test(words)) {
+          return {line:'你自己的那支' + noun + '拿回来了。',update:{noun,spare,status:'returned'}};
+        }
+        if (/^我的(?:那[支只])?还在[他她]那儿?$/.test(words)) {
+          return {line:'嗯，你自己的那支还在对方那里。',update:{...last,status:'waiting'}};
+        }
+        if (spareQuestion || recall) {
+          const from = spare.from;
+          const event = {
+            plan:'你想先借一支' + noun,
+            asked:'你已经问过' + from + '了',
+            agreed:from + '说可以借给你',
+            borrowed:from ? from + '借给你一支' + noun + '了' : '你借到了一支' + noun,
+            missing:'你还没借到' + noun,
+            declined:'你不想借别人的' + noun,
+            givenBack:'借来的那支' + noun + '已经还给' + from + '了'
+          }[spare.kind];
+          const own = last.status === 'returned' ? '。你自己的那支拿回来了' :
+            last.status === 'waiting' ? '。你自己的那支还没拿回来' : '';
+          return {line:event + (recall ? own : '') + '。',update:last};
+        }
       }
       const s = words.replace(/一只(?=把?$|吧?$|了|可是)/,'一支').replace(/一支把$/,'一支吧');
-      const giveBack = /^我把借来的那[支只]还给(老师|同桌|同学)了$/.exec(s);
-      if (giveBack) return say('嗯，借来的那支已经还给' + giveBack[1] + '了。','givenBack',giveBack[1]);
+      const giveBack = /^我把借来的那[支只]还给(老师|同桌|同学)了$/.exec(s) ||
+        (spare && (/^(老师|同桌|同学)的那[支只]我(?:已经)?还了$/.exec(s) || /^我把(老师|同桌|同学)的还回去了$/.exec(s)));
+      if (giveBack) {
+        const lender = spare?.kind === 'borrowed' ? spare.from : spare?.lender;
+        const returned = {kind:'givenBack',from:giveBack[1],lender};
+        return {line:'嗯，借来的那支已经还给' + giveBack[1] + '了。',update:{...last,spare:returned}};
+      }
       // The decoder sometimes hears 我那支 as 或那支. Only resolve it for
       // the same pen after the child has mentioned borrowing a second one.
       if (spare && (new RegExp('^(?:我的?|[我或]那[支只])' + noun + '还没拿回来$').test(s) || /^[他她]还是没还给我$/.test(s))) {
