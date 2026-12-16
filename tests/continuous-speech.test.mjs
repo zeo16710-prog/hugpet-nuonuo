@@ -45,6 +45,38 @@ test('a spoken pause can follow a fragment, but quotes and ending requests take 
   }
 });
 
+test('a request to finish before an incomplete clause keeps the microphone turn open',async()=>{
+  const d=dialogue();
+  for (const phrase of ['你先听我说完，他拿走了。','我还没说完他拿走了','诺诺先听我说完他拿走了']){
+    const first=d.collectSpokenWords(phrase);
+    assert.equal(first.text,undefined);
+    assert.equal(first.pending,'他拿走了');
+    for(const rest of ['我的彩笔','我还没说完我的彩笔','他拿走了我的彩笔','我还没说完他拿走了我的彩笔']){
+      assert.equal(d.collectSpokenWords(rest,first.pending).text,'他拿走了我的彩笔');
+    }
+  }
+  const half=d.collectSpokenWords('先听我说完我的同桌拿走了');
+  const overlap=d.collectSpokenWords('先听我说完我的同桌拿走了我的');
+  assert.equal(d.collectSpokenWords('我的彩笔',overlap.pending).text,'我的同桌拿走了我的彩笔');
+  assert.equal(half.pending,'我的同桌拿走了');
+  assert.equal(d.state.cloudHistory.length,0);
+  assert.match(await d.send(d.collectSpokenWords('我的彩笔',half.pending).text),/彩笔/);
+  assert.match(await d.send('我想把它拿回来'),/拿回/);
+});
+
+test('leading listen requests keep complete sentences, reported speech and direct exit separate',()=>{
+  const {collectSpokenWords:collect}=dialogue();
+  for(const text of ['我还没说完他拿走了我的彩笔','先听我说完他拿走了我的彩笔','他拿走了',
+    '我还没说完他就走了','他说你先听我说完他拿走了','你先听我说完有人打我','先听我说完他抢走了我']){
+    assert.equal(collect(text).text,text);
+  }
+  for(const action of ['关掉麦克风','换个话题','换个话题我想听一个故事','不聊了']){
+    const next=collect('你先听我说完'+action,'他拿走了');
+    assert.equal(next.text,action);
+    assert.equal(next.pending,undefined);
+  }
+});
+
 test('speech fragments form a single turn, even after another request to wait',async()=>{
   const d=dialogue();
   const first=d.collectSpokenWords('他拿走了，我还没说完。');

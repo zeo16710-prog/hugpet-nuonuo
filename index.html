@@ -4284,6 +4284,17 @@ function reply(raw){
           nextTopicText(text) || peerSupportLine(text)) return {text};
       if (command === 'repeat' || command === 'slow') return {text, pending, repeat:command};
       if (command === 'hold') return {pending};
+      // With a leading request to listen, "他拿走了" still needs an object.
+      // Don't wait on a complete sentence, a quote or "我还没说完他就走了".
+      const lead = /^(?:等一下|等等|等会儿)?(?:我还没(?:有)?(?:说|讲)完|你?先听我说完|别打断我)(?:呢|啊|呀)?/.exec(words);
+      if (lead) {
+        const rest = words.slice(lead[0].length);
+        if (!rest) return {pending};
+        if (wantsPause(rest) || wantsNewTopic(rest) || nextTopicText(rest)) return {text:rest};
+        const fragment = /^(?:他|她|他们|她们|有人|(?:我的?)?(?:同桌|同学|朋友|好朋友|哥哥|姐姐|弟弟|妹妹))(?:又|刚才|刚刚|还)?(?:拿走|抢走|弄坏|拿|抢|弄丢|撕坏)了(?:我的)?$/;
+        if (fragment.test(rest)) return {pending:rest};
+        if (pending && (rest.startsWith(pending) || /^(?:我的|那支|那本|那个|这支|这本|这个)/.test(rest))) text = rest;
+      }
       if (/^(?:你?等(?:我?一下|一?等)|(?:你?让)?我想一?想|我还在想|我还没想好怎么说(?:等我一下)?)(?:呢|啊|呀|好吗|好不好)?$/.test(words)) return {pending};
       const thinking = /你?等(?:我?一下|一?等)[，,\s]*(?:(?:你?让)?我想一?想|我还在想)(?:呢|啊|呀)?[，,。！!？?～~…\s]*$/.exec(text);
       const wait = thinking || /(?:等一下|等等|等会儿)?(?:我还没(?:有)?(?:说|讲)完|你?先听我说完|等我说完|让我说完|你先别说话|别打断我)(?:呢|啊|呀)?(?:等一下|等等|等会儿)?[，,。！!？?～~…\s]*$/.exec(text);
@@ -4291,6 +4302,7 @@ function reply(raw){
       const quoted = before && /(?:说|说了句|说过|告诉我|问我?|以为|觉得|认为|例如|如果|假如|要是|[“「『"：:])$/.test(before);
       const hold = wait && !quoted;
       const part = hold ? before.replace(/^(?:嗯+|那个)?(?:诺诺)?$/,'') : text;
+      if (pending.endsWith('了我的') && part.startsWith('我的')) pending = pending.slice(0,-2);
       const combined = part.startsWith(pending) ? part : pending+part;
       if (hold && combined.length<=160 && !peerSupportLine(combined) && !wantsPause(combined)) {
         return {pending:combined};
