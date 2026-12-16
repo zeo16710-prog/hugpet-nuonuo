@@ -4212,6 +4212,16 @@ function reply(raw){
       state.cloudHistory = state.cloudHistory.slice(0, count);
       state.cloudReply = state.cloudHistory.at(-1)?.content || '';
     }
+    function setGuidedAnswer(key, value, previous) {
+      state[key] = value;
+      const words = text => (text || '').replace(/\s/g, '').replace(/[。.!！?？]+$/, '');
+      if (words(previous) === words(value)) return;
+      if (key === 'happened') {
+        state.mode = state.detail = state.hoped = state.nextStep = '';
+      } else if (key === 'hoped') {
+        state.nextStep = '';
+      }
+    }
     function wantsPause(message) {
       // Only a whole utterance can be a control. A quote, a plan for later
       // or “我不想说对不起” is still part of the child's story.
@@ -5431,6 +5441,8 @@ function reply(raw){
       rewindDialogue(stage);
       state.stage = stage;
       const prompt = prompts[stage];
+      // Speech fills the answer before advance runs. Compare against the prompt as opened.
+      const previousAnswer = state[prompt.key];
       const prior = stage === 'event' ? [] : stage === 'next' ? [state.happened, state.hoped] : [state.happened];
       const previous = prior.filter(Boolean).map(text => `<p class="child-bubble">${escapeText(text)}</p>`).join('');
       const response = stage === 'next' && state.hoped ? state.cloudReply : '';
@@ -5440,14 +5452,20 @@ function reply(raw){
       const input = flow.querySelector('textarea');
       if (input.value) voiceDrafts.set(input, { shown: input.value, typed: '' });
       const status = flow.querySelector('.listening-status');
+      if (stage === 'event' && (state.detail || state.hoped || state.nextStep)) {
+        status.textContent = '改了这件事，后面的回答会清空，可以重新说。';
+      } else if (stage === 'hope' && state.nextStep) {
+        status.textContent = '改了愿望，原来的下一步会清空，可以重新说。';
+      }
       const advance = async value => {
         if (!input.isConnected || input.disabled) return;
-        state[prompt.key] = value.trim().slice(0,160);
-        if (!state[prompt.key]) {
+        const answer = value.trim().slice(0,160);
+        if (!answer) {
           status.textContent = '先写几个字，或者点下面的按钮跳过。';
           input.focus();
           return;
         }
+        setGuidedAnswer(prompt.key, answer, previousAnswer);
         input.disabled = true;
         handleVoicePageHide();
         const mic = flow.querySelector('.listening-voice-button');
@@ -5507,7 +5525,7 @@ function reply(raw){
       skip.textContent = stage === 'event' ? '现在不想说' : stage === 'detail' ? '就说到这里' : '这一步先不决定';
       skip.onclick = () => {
         handleVoicePageHide();
-        state[prompt.key] = '';
+        setGuidedAnswer(prompt.key, '', previousAnswer);
         stage === 'event' ? close() : stage === 'hope' ? renderPrompt('next') : renderResult();
       };
       speakListeningLine([response, line].filter(Boolean).join(' '));

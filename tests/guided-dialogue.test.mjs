@@ -23,7 +23,7 @@ function dialog(overrides = {}) {
   const start = overrides.localAI?.worker ? 'function askLocalAI(' : 'function safeModelReply(';
   return runInNewContext(source(start, 'function renderIntro(')
     + source('function rewindDialogue(', 'function showVoiceKeyboard(')
-    + '({state, rewindDialogue, localCompanionReply, wantsPause, wantsNewTopic, interruptChatTurn, send: m => askCloud(m, {})})', env);
+    + '({state, rewindDialogue, setGuidedAnswer, localCompanionReply, wantsPause, wantsNewTopic, interruptChatTurn, send: m => askCloud(m, {})})', env);
 }
 
 test('a listening detour preserves the child’s request and respects a revised feeling', async () => {
@@ -790,6 +790,33 @@ test('only an explicit new topic request clears the casual chat display', () => 
   }
   for (const line of ['她说换个话题吧','我不想换个话题','换一个吧','他们说要打我，换个话题']) {
     assert.equal(chat.wantsNewTopic(line),false,line);
+  }
+});
+
+test('a revised event clears both dependent drafts, including when speech already filled the event', () => {
+  for (const voice of [false, true]) {
+    const chat = dialog();
+    const old = '同桌拿走了我的笔', next = '今天轮到我浇花';
+    Object.assign(chat.state,{happened:voice ? next : old, mode:'plan', detail:'蓝笔', hoped:'先问问', nextStep:'拿回笔'});
+    chat.setGuidedAnswer('happened', next, old);
+    assert.equal(chat.state.happened,next);
+    for (const key of ['detail','hoped','nextStep','mode']) assert.equal(chat.state[key],'',key);
+  }
+});
+
+test('changing or skipping a wish clears only its action, while formatting edits keep the drafts', () => {
+  for (const change of ['我想换支笔','']) {
+    const chat = dialog();
+    Object.assign(chat.state,{happened:'同桌拿了笔',mode:'plan',detail:'蓝笔',hoped:'先问问',nextStep:'还给我'});
+    chat.setGuidedAnswer('happened','同桌 拿了笔。','同桌拿了笔');
+    chat.setGuidedAnswer('hoped','先问问！','先问问');
+    assert.equal(chat.state.nextStep,'还给我');
+    chat.setGuidedAnswer('hoped',change,'先问问！');
+    assert.equal(chat.state.nextStep,'');
+    assert.equal(chat.state.detail,'蓝笔');
+    assert.equal(chat.state.mode,'plan');
+    assert.equal(chat.state.hoped,change);
+    assert.equal(chat.state.happened,'同桌 拿了笔。');
   }
 });
 
