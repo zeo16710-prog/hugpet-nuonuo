@@ -4068,7 +4068,7 @@ function reply(raw){
       if (localAI.ready) return Promise.resolve(localAI.profile === profile);
       if (localAI.loading && localAI.initPromise) return localAI.initPromise;
       if (!localAI.worker) {
-        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-5', { type: 'module' });
+        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-6', { type: 'module' });
         localAI.worker = worker;
         worker.onmessage = event => {
           if (worker !== localAI.worker) return;
@@ -4851,7 +4851,38 @@ function reply(raw){
     }
     function asksForStory(message) {
       const words = message.replace(/[，,。！？~～!?\s]/g,'').replace(/^诺诺/,'');
+      if (state.stage === 'chat' && state.voiceLocal && state.source === 'voice' &&
+          /^(?:我还?想听|想听|请你|你能不能|你能|可以|能不能|我想让你)?(?:给我)?(?:讲|说|来|听)?(?:一个|个|一段)?(?:关于)?小兔子?的?小?故事(?:吧|吗|呀|好不好)?$/.test(words)) return true;
       return /^(?:我想听|想听|我想|请你|可以|能不能|你能|你可以|给我|你给我|好呀)*(?:先)?(?:给我)?(?:讲|说|听|来)?(?:一个|个|一段)?(?:睡前|小兔|小)?故事(?:吧|吗|呀)?$/.test(words);
+    }
+    const rabbitStory = [
+      '夜里，月亮掉了一颗扣子。小兔在草丛里捡到它，发现它会发光。',
+      '小兔把扣子放在荷叶上，托晚风送上天。可风打了个喷嚏，扣子滚进了云朵里！',
+      '云朵轻轻一抖，扣子落回月亮的衣领上。月亮弯腰道谢，弯呀弯，就成了月牙。',
+      '故事讲完啦。要不要给这只帮了忙的小兔取个名字？'
+    ];
+    // Keep interruptions at the current scene without revealing the ending.
+    function spokenStoryTurn(words, beat) {
+      if (!Number.isInteger(beat) || beat<0 || beat>=rabbitStory.length) return null;
+      const s=words.replace(/[呀啊吧嘛啦]$/,'');
+      const aside=reply=>({reply,facts:{storyBeat:beat}});
+      if (/^(?:我|我们)?先?(?:不想听|别讲|不要讲|不听|不讲|不用讲|别再讲)(?:这个|小兔子?的?)?(?:故事|下去)?了?$/.test(s)) {
+        return {reply:'好，故事就讲到这儿。'};
+      }
+      if (/^(?:等一下|等等)?(?:你|我们)?(?:刚才|刚刚)?(?:说|讲)到哪[里儿而]?了?[呢吗]?$/.test(s)) {
+        return aside(['小兔刚在草丛里捡到了月亮的扣子。','刚才，晚风打了个喷嚏，扣子滚进云朵里了。','小兔帮月亮找回了扣子，月亮笑成了月牙。'][Math.min(beat,2)]);
+      }
+      if (/^那?小兔子?(?:刚才)?捡到?了?(?:什么|啥)(?:东西)?$/.test(s)) {
+        return aside('是月亮掉的那颗扣子。它还会发光呢。');
+      }
+      if (/^那?颗?扣子(?:现在)?(?:到|在|跑到|掉到|滚到)哪[里儿而]?去?了?呢?$/.test(s)) {
+        return aside(['刚被小兔捡到，在小兔手里呢。','扣子滚进云朵里啦。','扣子已经回到月亮的衣领上啦。'][Math.min(beat,2)]);
+      }
+      if (beat<rabbitStory.length-1 &&
+          /^(?:那|好|我还想听)?(?:(?:然后呢|后来呢|接下来呢){1,3}|(?:然后|后来|接下来)又?发生了?(?:什么|啥)(?:事情?)?|小兔子?(?:后来|然后)?怎么样?了|你?(?:再讲一点|接着讲|继续讲?|继续说|接着说))[呢吗]?$/.test(s)) {
+        return {reply:rabbitStory[beat+1]};
+      }
+      return null;
     }
     function localCompanionReply(message) {
       const text = String(message || '').trim().slice(0, 160);
@@ -4890,10 +4921,10 @@ function reply(raw){
         if (/^(?:谢谢你?|多谢)(?:啦|呀|诺诺)?$/.test(words)) return '不客气呀，很开心能陪你说说话。';
         if (/^(晚安|要睡了|我要睡觉了|再见|拜拜)(?:啦|呀|诺诺)?$/.test(words)) return '好呀，下次见。愿你做个软绵绵的梦。';
         if (/^(?:好呀?|嗯嗯?|然后呢|后来呢|接下来呢|再讲一点|接着讲|继续讲?|继续说|接着说|好啊|我想听|想听)$/.test(words)) {
-          if (last.includes('月亮掉了一颗扣子')) return '小兔把扣子放在荷叶上，托晚风送上天。可风打了个喷嚏，扣子滚进了云朵里！';
-          if (last.includes('扣子滚进了云朵')) return '云朵轻轻一抖，扣子落回月亮的衣领上。月亮弯腰道谢，弯呀弯，就成了月牙。';
-          if (last.includes('弯呀弯')) return '故事讲完啦。要不要给这只帮了忙的小兔取个名字？';
-          if (last.includes('想听个小故事')) return '夜里，月亮掉了一颗扣子。小兔在草丛里捡到它，发现它会发光。';
+          if (last.includes('月亮掉了一颗扣子')) return rabbitStory[1];
+          if (last.includes('扣子滚进了云朵')) return rabbitStory[2];
+          if (last.includes('弯呀弯')) return rabbitStory[3];
+          if (last.includes('想听个小故事')) return rabbitStory[0];
         }
         if (last.includes('给这只帮了忙的小兔取个名字') && /^(?:叫|就叫|取名|我想叫|它叫)/.test(words)) {
           return '小兔听见了新名字，耳朵一竖，朝你蹦了两步。这个故事，是我们俩一起讲完的。';
@@ -4903,7 +4934,7 @@ function reply(raw){
           if (/没有|找不到|不知道/.test(words)) return '想不到也没关系，我想到一只黄色的小鸭子。你选个颜色，我来想一样东西。';
         }
         if (asksForStory(words)) {
-          return '夜里，月亮掉了一颗扣子。小兔在草丛里捡到它，发现它会发光。';
+          return rabbitStory[0];
         }
         if (asksAboutColor(words)) return '我喜欢淡淡的紫色，就像我头上那颗小绒球。你呢？';
         const color = words.match(/^(?:我|我也|我最)?(?:喜欢|选)?(红|橙|黄|绿|蓝|紫|白|粉|黑|粉红|天蓝|浅蓝|淡紫)色$/);
@@ -4967,6 +4998,10 @@ function reply(raw){
         if (!isCurrent()) return '';
         state.cloudReply = reply;
         const answer = { role: 'assistant', content: reply };
+        if (state.stage === 'chat' && state.voiceLocal && state.source === 'voice' && !facts) {
+          const beat = rabbitStory.indexOf(reply);
+          if (beat >= 0) facts = {storyBeat:beat};
+        }
         if (facts) voiceReferences.set(answer, facts);
         if (sources?.length) replySources.set(answer, sources);
         state.cloudHistory.push({ role: 'user', content: message }, answer);
@@ -5004,7 +5039,10 @@ function reply(raw){
         if (spokenControl(message) === 'hold') {
           return finish('嗯，我听着。', '可以接着说。');
         }
-        const drawing = state.voiceLocal && state.drawingTurn?.(message, voiceReferences.get(thread.at(-1)));
+        const priorFacts = voiceReferences.get(thread.at(-1));
+        const story = state.voiceLocal && spokenStoryTurn(command, priorFacts?.storyBeat);
+        if (story) return finish(story.reply, '诺诺听到了。', null, story.facts);
+        const drawing = state.voiceLocal && state.drawingTurn?.(message, priorFacts);
         if (drawing) {
           state.practice = null;
           return finish(drawing.reply, '诺诺听到了。', null, drawing.facts);

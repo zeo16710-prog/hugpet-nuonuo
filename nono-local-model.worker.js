@@ -1,5 +1,5 @@
 import { pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
-import { buildMessages, cleanReply } from './nono-brain.mjs?v=5';
+import { buildMessages, cleanReply } from './nono-brain.mjs?v=6';
 
 const MODELS = {
   lite: 'onnx-community/Qwen2.5-0.5B-Instruct',

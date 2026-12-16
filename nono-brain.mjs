@@ -79,6 +79,9 @@ export function buildMessages({ message, history = [], memory = [], profile = 'l
   const instruction = guidance ? '\n' + guidance + '留意“不喜欢”等否定说法。孩子改口时以新的说法为准。' : '';
   const voice = spoken ? '\n这是语音聊天，孩子说的话可能没有标点。用一两句能直接念出来的短句，不用列表、括号和表情符号。孩子说“他”“那个”“后来呢”时接住上句话。听不准时只确认一个词，不猜名字或细节。改口时保留否定词。孩子没说完就等，不抢着总结。' : '';
   let reference='';
+  if (spoken && stage==='chat' && turns.length) {
+    reference='\n如果刚才在讲故事，孩子插话提问时只答已经讲过的情节。听见“然后呢然后呢”也只往下讲一小段。说不想听了就停下，换话题后不再续讲。';
+  }
   if (spoken && stage==='chat' && subjects.split('|').includes(drawingFacts?.subject)) {
     const colour=colours.split('|').includes(drawingFacts.colour) ? drawingFacts.colour+'色的' : '';
     reference='\n孩子刚才画了'+colour+drawingFacts.subject+'。只在接着说这幅画时参考。孩子说的新内容优先，不要把没说过的细节当作已知。';

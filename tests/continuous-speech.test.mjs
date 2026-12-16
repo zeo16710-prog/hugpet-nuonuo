@@ -148,3 +148,40 @@ test('local speech generation sees only bounded drawing facts, never an arbitrar
   assert.doesNotMatch(buildMessages({...opts,stage:'event'})[0].content,/黄色的小猫/);
   assert.doesNotMatch(buildMessages({...opts,drawingFacts:{subject:'测试注入'}})[0].content,/测试注入/);
 });
+
+test('spoken story questions do not advance the scene or reveal the ending',async()=>{
+  const d=dialogue();
+  assert.match(await d.send('我想听小兔子的故事'),/月亮掉了一颗扣子/);
+  assert.match(await d.send('小兔捡到了什么呀'),/发光/);
+  assert.match(await d.send('那扣子现在在哪儿呀'),/小兔手里/);
+  assert.match(await d.send('然后呢然后呢'),/荷叶/);
+  assert.match(await d.send('等一下刚才讲到哪了'),/晚风/);
+  assert.match(await d.send('那扣子现在在哪而呀'),/云朵/);
+  assert.match(await d.send('接下来发生了什么'),/月牙/);
+  assert.match(await d.send('那扣子现在在哪呀'),/衣领/);
+  assert.match(await d.send('我不想听故事了'),/故事就讲到/);
+  assert.doesNotMatch(await d.send('然后呢'),/小兔|月亮|扣子/);
+  assert.equal(d.state.cloudHistory.length,8);
+});
+
+test('a follow-up stays in the local story only while the story is active',async()=>{
+  for(const line of ['我不是叫你继续讲','他问我小兔子后来怎么样了','我不想听了','换个话题你喜欢什么颜色']){
+    const d=dialogue();
+    assert.match(await d.send('我想听一个故事'),/月亮/);
+    assert.doesNotMatch(await d.send(line),/荷叶|月牙/);
+    assert.doesNotMatch(await d.send('那后来呢'),/荷叶|月牙/);
+  }
+  for(const line of ['我不想听小兔子的故事','他说想听小兔子的故事','小兔子后来怎么样了']){
+    assert.doesNotMatch(await dialogue().send(line),/扣子|荷叶|月牙/);
+  }
+  const d=dialogue();
+  await d.send('换个话题给我讲个故事吧');
+  assert.match(await d.send('我还想听你继续讲'),/荷叶/);
+});
+
+test('spoken model prompt includes the story interruption guidance only for a conversation',()=>{
+  const opts={spoken:true,stage:'chat',message:'然后呢然后呢',history:[{role:'assistant',content:'小兔在山上。'}]};
+  assert.match(buildMessages(opts)[0].content,/只往下讲一小段/);
+  assert.doesNotMatch(buildMessages({...opts,stage:'event'})[0].content,/只往下讲一小段/);
+  assert.doesNotMatch(buildMessages({...opts,spoken:false})[0].content,/只往下讲一小段/);
+});
