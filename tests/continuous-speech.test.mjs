@@ -952,6 +952,39 @@ test('ambiguous negation keeps the game but does not assume exclusion',async()=>
   assert.doesNotMatch(await d.send('同桌每天打我电话'),/紧急/);
 });
 
+test('play updates retain the stated feeling and leave room to change one’s mind',async()=>{
+  for (const fail of [false,true]) {
+    let attempts=0;
+    const d=dialogue({localAIEnabled:()=>fail,localAI:{ready:fail},
+      askLocalAI:async()=>{attempts++;throw Error('device model unavailable');}});
+    assert.ok((await d.send('窗台上飞来了一只小鸟')).length);
+    assert.equal(attempts,fail?1:0);
+    await d.send('今天课间大家都在跳绳只有我一个人在旁边');
+    await d.send('他们说下一轮让我来');
+    assert.match(await d.send('我等了好久，有点生气了'),/等了.*有点生气/);
+    assert.match(await d.send('等了那么久轮到我了我却不想玩了'),/轮到你.*不想玩/);
+    assert.match(await d.send('他们叫我了可是我还是很难过'),/叫上你.*很难过/);
+    assert.match(await d.send('我不想玩了我就是有点失望'),/不玩.*失望/);
+    assert.match(await d.send('我没说他们不喜欢我'),/没这么说/);
+    assert.match(await d.send('我刚才说的是什么游戏'),/跳绳/);
+    assert.equal(attempts,fail?1:0);
+    assert.match(await d.send('好了不聊了'),/停在这里/);
+  }
+});
+
+test('spoken alternatives separate mixed wishes from a denial or reported feeling',async()=>{
+  const d=dialogue();
+  await d.send('他们一起玩没叫我');
+  assert.match(await d.send('我想自己待一会儿但又想和他们一起玩'),/自己待.*也想/);
+  assert.match(await d.send('我已经等了三局了心里特别委屈'),/等了.*特别委屈/);
+  assert.match(await d.send('他们终于邀请我一起玩了不过我还是有点失落'),/叫上你.*失落/);
+  assert.match(await d.send('这回轮到我了可是我又不想再玩了'),/改变主意/);
+  for (const line of ['他们叫我了我没有难过','我等了很久她有点生气','我不想玩了他说很失望']) {
+    await d.send('他们一起玩没叫我');
+    assert.doesNotMatch(await d.send(line),/你心里还是|你说心里|你等了那么久/);
+  }
+});
+
 test('spoken model prompt includes the story interruption guidance only for a conversation',()=>{
   const opts={spoken:true,stage:'chat',message:'然后呢然后呢',history:[{role:'assistant',content:'小兔在山上。'}]};
   assert.match(buildMessages(opts)[0].content,/只往下讲一小段/);

@@ -4519,6 +4519,24 @@ function reply(raw){
       const need = playConcern(state.happened);
       return need ? {need, step:state.stage} : null;
     }
+    // Keep the event and the child's feeling together. A turn or invitation
+    // can arrive after the child has changed their mind.
+    function playFeeling(s) {
+      const named = /(?:可是|但是|但|可|不过)?我?(?:心里)?(?:还是|却|只是|就是)?(?:觉得|感觉)?(有点儿?|有一点|挺|很|好|特别|真)?(生气|着急|委屈|难过|伤心|失望|失落|不开心|难受)了?$/.exec(s);
+      if (!named) return null;
+      const before = s.slice(0, named.index);
+      const feeling = (named[1] || '') + named[2];
+      if (/^我?(?:都|已经)?等了(?:好久|半天|那么久|很久|好长时间|[两三四五几\d](?:轮|局))了?$/.test(before)) {
+        return {reply:'你等了那么久，心里' + feeling + '了。'};
+      }
+      if (/^[他她]们(?:后来|终于|也)?(?:叫|喊|邀请|带)上?我(?:一起玩)?了$/.test(before)) {
+        return {reply:'他们叫上你了，可你心里还是' + feeling + '。我陪你待一会儿。', resolved:true};
+      }
+      if (/^我(?:现在|已经|还是)?不想(?:再|一起)?玩了$/.test(before)) {
+        return {reply:'好，先不玩了。你说心里' + feeling + '，我听到了。', resolved:true};
+      }
+      return null;
+    }
     // Remember the named game for adjacent voice turns, never the other children's intentions.
     function spokenGroupPlay(command, prior) {
       const s = command.replace(/^(?:可是|但是|后来|然后|那)?/,'').replace(/[呀啊呢]$/,'');
@@ -4534,6 +4552,17 @@ function reply(raw){
       }
       if (game && prior) return turn('嗯，你说的是' + game[1] + '。', {activity:game[1], promised:false});
       if (!prior) return null;
+      const mixed = playFeeling(s);
+      if (mixed) return turn(mixed.reply, mixed.resolved ? {promised:false} : {});
+      if (/^(?:我?等了(?:那么久|好久|半天|很久))?(?:现在|终于|这回|好不容易)?轮到我了(?:可是|但是|可)?我?(?:却|又|反而|已经)?不想(?:再)?玩了$/.test(s)) {
+        return turn('轮到你了，你却不想玩了。改变主意也可以。', {promised:false});
+      }
+      if (/^我(?:可|又|也)?没(?:有)?说[他她]们不(?:喜欢我|想跟我玩|想和我玩)$/.test(s)) {
+        return turn('嗯，你没这么说。我不替你猜。');
+      }
+      if (/^我想自己(?:待|呆)(?:一?会[儿而]?|惠尔)?(?:但|可是|可|但是)?我?又想(?:跟|和)[他她]们(?:一起)?玩$/.test(s)) {
+        return turn('你想自己待一会儿，也想和他们一起玩。可以慢慢选。');
+      }
       if (/^我不是不想(?:玩|参加|加入)我?(?:是|只是|就是|而是)(?:有点儿?)?不好意思(?:问|过去|开口)$/.test(s)) {
         return turn('你想一起玩，只是有点不好意思开口。');
       }
