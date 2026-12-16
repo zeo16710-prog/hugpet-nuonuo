@@ -185,6 +185,54 @@ test('recall answers the corrected item and the wish without advancing practice'
   assert.doesNotMatch(await d.send('那你还记得他拿走了什么吗'),/铅笔盒|彩笔/);
 });
 
+test('spoken promises, pending returns and handovers are different events',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  await d.send('我想把它拿回来');
+  assert.match(await d.send('他答应还给我了'),/答应.*彩笔/);
+  assert.match(await d.send('你还记得后来怎么了吗'),/答应.*彩笔/);
+  assert.match(await d.send('他还没还给我'),/还没拿回彩笔/);
+  assert.match(await d.send('他说明天还给我'),/说会.*彩笔/);
+  assert.match(await d.send('刚才我说错了他还没还给我'),/还没拿回彩笔/);
+  assert.match(await d.send('他还给我了可是我还是有点难过'),/拿回了彩笔.*有点难过/);
+  assert.equal(d.state.practice,null);
+  assert.match(await d.send('你还记得后来怎么了吗'),/彩笔.*有点难过/);
+  await d.send('换个话题我想听一个故事');
+  assert.doesNotMatch(await d.send('你还记得后来怎么了吗'),/彩笔|难过/);
+});
+
+test('only explicitly reported feelings and actual returns are echoed in speech',async()=>{
+  for(const phrase of ['他把彩笔还给我了','他已经还给我了','他把他还给我了','我终于拿回来了']){
+    const d=dialogue();
+    await d.send('他拿走了我的彩笔');
+    assert.match(await d.send(phrase),/拿回了彩笔/);
+    const recalled=await d.send('后来怎么了');
+    assert.match(recalled,/拿回了彩笔/);
+    assert.doesNotMatch(recalled,/生气|难过|开心/);
+  }
+  const d=dialogue();
+  await d.send('他拿走了我的橡皮');
+  assert.match(await d.send('我拿回来了可是我还是很生气'),/橡皮.*很生气/);
+  assert.match(await d.send('你还记得后来怎么了吗'),/橡皮.*很生气/);
+  assert.match(await d.send('刚才我说错了他还没还给我'),/还没拿回橡皮/);
+  assert.doesNotMatch(await d.send('你还记得后来怎么了吗'),/很生气/);
+});
+
+test('a hypothetical, secondhand or negated return cannot close the dispute as resolved',async()=>{
+  for(const phrase of ['他没答应还给我了','我以为他还给我了','他说他还给我了','他把书包还给我了',
+    '他还给我了吗','假如他还给我了呢','他没有还给我了','他不还给我了']){
+    const d=dialogue();
+    await d.send('他拿走了我的彩笔');
+    assert.doesNotMatch(await d.send(phrase),/彩笔拿回来了|你拿回了彩笔|你还是生气/,phrase);
+  }
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  await d.send('我想把它拿回来');
+  assert.match(await d.send('如果他还给我了呢'),/要是拿回了彩笔/);
+  assert.match(await d.send('你还记得我想要什么吗'),/彩笔拿回来/);
+  assert.doesNotMatch(await d.send('他还给我了可是我没有生气'),/你还是生气|你很生气/);
+});
+
 test('recall distinguishes a stated preference from the event and from a rejected guess',async()=>{
   for(const [line,expected] of [
     ['我不想借给他',/不想把橡皮借出去/],['我想让他下次先问我',/橡皮.*先问/],

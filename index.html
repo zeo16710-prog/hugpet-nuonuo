@@ -4792,6 +4792,35 @@ function reply(raw){
         back:'你想把自己的' + noun + '拿回来。'
       }[prior.spokenWish] || '我记得你说了' + noun + '。你想怎么做，我还不确定。';
     }
+    // An agreement is not a handover. Keep the latest update on the spoken
+    // exchange only, so a finished dispute no longer triggers rehearsal.
+    function spokenReturnUpdate(s, prior, last) {
+      if (prior?.uncertain || (prior && prior.kind !== 'belongings')) return null;
+      const noun = prior?.noun || last?.noun;
+      if (!noun || noun === '东西') return null;
+      const words = s.replace(/^(?:后来|可是|但是|不过|不对|刚才我说错了|其实)/,'').replace(/[呀啊呢啦]$/,'');
+      const recall = /^(?:那)?(?:你还?记得)?后来(?:怎么了|发生了什么)[吗呀啊呢]?$/.test(s);
+      if (recall && !last) return null;
+      const feeling = /(?:可是|但|但是|不过)我(?:还是|还|仍然)?(有点|很|有一点|特别)?(生气|难过|委屈|伤心|不开心|难受)$/.exec(words);
+      const event = feeling ? words.slice(0,feeling.index) : words;
+      let status;
+      if (recall) status = last.status;
+      else if (/^[他她](?:已经)?(?:答应|同意)(?:会|要|等会儿?|明天|一会儿?)?还给?我了?$/.test(event)) status = 'promised';
+      else if (/^[他她]说(?:会|要|等会儿?|明天|一会儿?)还给?我了?$/.test(event)) status = 'planned';
+      else if (/^(?:[他她](?:还|仍然|还是)?没(?:有)?还给?我|我还?没(?:有)?拿回来)$/.test(event)) status = 'waiting';
+      else if (/^我(?:终于|已经)?拿回来了$/.test(event) ||
+          new RegExp('^[他她](?:终于|已经)?(?:把(?:我的)?(?:' + noun + '|它|他|她))?还给?我了$').test(event)) status = 'returned';
+      else if (/^(?:如果|要是|假如)[他她]还给?我了$/.test(event)) {
+        return {line:'要是拿回了' + noun + '，你可以先收好。想不想再说，听你的。',update:last};
+      } else return null;
+      const emotion = recall ? last.emotion : feeling ? (feeling[1] || '') + feeling[2] : '';
+      const update = {noun,status,emotion};
+      const fact = status === 'promised' ? '对方答应把' + noun + '还给你' :
+        status === 'planned' ? '对方说会把' + noun + '还给你' :
+        status === 'waiting' ? '你还没拿回' + noun : '你拿回了' + noun;
+      const line = (recall ? '你说，' : '') + fact + (emotion ? '，可你还是' + emotion + '。' : '。');
+      return {line:line + (emotion && !recall ? '我听着呢。' : ''),update};
+    }
     function belongingsTurn(message, listenOnly = false) {
       const s = String(message || '').replace(/[，,。！!？?、\s]/g, '');
       const previous = belongingsContext();
@@ -4822,6 +4851,11 @@ function reply(raw){
       const decline = /不想借|不愿意借|不想给[他她]用|不想让[他她]用/.test(focus);
       const ask = /没问我|没经过我同意|先问我|先问一下|要问我|不同意他拿|下次问我|问过我再|先问问我/.test(focus);
       const back = /(?:想|要)(?:先|赶快)?(?:把.{1,8})?拿回|想要回|要回来|想让[他她]还|希望[他她]还|还给我|先还我|请还我/.test(focus) && !/不是想|不(?:想|要).{0,10}(?:拿回|要回|还给我)|没还给我|不还给我/.test(focus);
+      if (spoken && previous && /还给?我了|拿回来了/.test(s)) {
+        const named = new RegExp('把(?:我的)?(' + disputeNames + ')还给?我').exec(s);
+        if (previous.uncertain || (named && named[1] !== noun) ||
+            /答应|同意|没(?:有)?还|不还|如果|要是|假如|说|希望|以为|明天|吗$/.test(s)) return null;
+      }
       const returned = /还我了|还给我了|拿回来了|已经解决了/.test(s) && !/没还|没拿回|不还|如果|要是/.test(s);
       if (returned && !ask && !decline) return turn('嗯，' + noun + '拿回来了。要是还有别的在意的地方，也可以告诉我。');
       const both = !returned && ((ask && back) || (step === 'choose' && /都想|都要|两个都是|两样都是/.test(s)));
@@ -5216,6 +5250,11 @@ function reply(raw){
           return finish('嗯，我听着。', '可以接着说。');
         }
         const priorFacts = voiceReferences.get(thread.at(-1));
+        const handover = state.voiceLocal && spokenReturnUpdate(command, state.practice, priorFacts?.itemUpdate);
+        if (handover) {
+          if (handover.update?.status === 'returned') state.practice = null;
+          return finish(handover.line, '诺诺听到了。', null, {itemUpdate:handover.update});
+        }
         const story = state.voiceLocal && spokenStoryTurn(command, priorFacts?.storyBeat);
         if (story) return finish(story.reply, '诺诺听到了。', null, story.facts);
         const drawing = state.voiceLocal && state.drawingTurn?.(message, priorFacts);
