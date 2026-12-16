@@ -4801,23 +4801,30 @@ function reply(raw){
       const words = s.replace(/^(?:后来|可是|但是|不过|不对|刚才我说错了|其实)/,'').replace(/[呀啊呢啦]$/,'');
       const recall = /^(?:那)?(?:你还?记得)?后来(?:怎么了|发生了什么)[吗呀啊呢]?$/.test(s);
       if (recall && !last) return null;
-      const feeling = /(?:可是|但|但是|不过)我(?:还是|还|仍然)?(有点|很|有一点|特别)?(生气|难过|委屈|伤心|不开心|难受)$/.exec(words);
-      const event = feeling ? words.slice(0,feeling.index) : words;
+      // A spoken feeling can follow the event without punctuation. Match a
+      // first-person cue and require the part before it to be a complete event.
+      const feeling = /(?:可是|可|但是|但|不过)?(?:我(?:现在)?(?:心里)?|心里)(?:还是|还|仍然)?(?:觉得|感觉)?(有点|很|有一点|特别|挺|好)?(生气|难过|委屈|伤心|不开心|难受|担心|着急|急)了?$/.exec(words);
+      const event = feeling ? words.slice(0,feeling.index).replace(/[呢呀啊]$/,'') : words;
       let status;
       if (recall) status = last.status;
       else if (/^[他她](?:已经)?(?:答应|同意)(?:会|要|等会儿?|明天|一会儿?)?还给?我了?$/.test(event)) status = 'promised';
       else if (/^[他她]说(?:会|要|等会儿?|明天|一会儿?)还给?我了?$/.test(event)) status = 'planned';
-      else if (/^(?:[他她](?:还|仍然|还是)?没(?:有)?还给?我|我还?没(?:有)?拿回来)$/.test(event)) status = 'waiting';
+      else if (/^(?:[他她](?:还|仍然|还是)?没(?:有)?还给?我|我?还?没(?:有)?拿回来)$/.test(event)) status = 'waiting';
       else if (/^我(?:终于|已经)?拿回来了$/.test(event) ||
           new RegExp('^[他她](?:终于|已经)?(?:把(?:我的)?(?:' + noun + '|它|他|她))?还给?我了$').test(event)) status = 'returned';
       else if (/^(?:如果|要是|假如)[他她]还给?我了$/.test(event)) {
         return {line:'要是拿回了' + noun + '，你可以先收好。想不想再说，听你的。',update:last};
       } else return null;
-      const emotion = recall ? last.emotion : feeling ? (feeling[1] || '') + feeling[2] : '';
+      const emotion = recall ? last.emotion : feeling ? (feeling[1] || '') + (feeling[2]==='急' ? '着急' : feeling[2]) : '';
       const update = {noun,status,emotion};
       const fact = status === 'promised' ? '对方答应把' + noun + '还给你' :
         status === 'planned' ? '对方说会把' + noun + '还给你' :
         status === 'waiting' ? '你还没拿回' + noun : '你拿回了' + noun;
+      if (status === 'waiting' && emotion) {
+        const line = recall ? '你说，' + fact + '，心里' + emotion + '。' :
+          '你心里' + emotion + '，' + noun + '还没回到你手里。我听着呢。';
+        return {line,update};
+      }
       const line = (recall ? '你说，' : '') + fact + (emotion ? '，可你还是' + emotion + '。' : '。');
       return {line:line + (emotion && !recall ? '我听着呢。' : ''),update};
     }

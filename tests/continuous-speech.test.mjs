@@ -198,6 +198,33 @@ test('after a peer refuses, asking what to do stays with help and respects decli
   assert.doesNotMatch(await d.send('他说我不想再跟他说了'),/不用再去/);
 });
 
+test('a feeling joined to an unfinished return stays with the spoken item',async()=>{
+  for(const [phrase,feeling] of [
+    ['我还没拿回来呢，心里有点着急','有点着急'],['还没拿回来我有点急','有点着急'],
+    ['我还没有拿回来心里特别着急','特别着急'],['他还没还给我我心里有点难过','有点难过'],
+    ['她还没有还给我呢我有点担心','有点担心'],['他还没还我我觉得挺委屈','挺委屈']
+  ]){
+    const d=dialogue();
+    await d.send('他拿走了我的橡皮');
+    await d.send('他答应还给我了');
+    const line=await d.send(phrase);
+    assert.ok(line.includes(feeling) && line.includes('橡皮'),line);
+    assert.doesNotMatch(line,/怎么办|练|？/);
+    const recall=await d.send('你还记得后来怎么了吗');
+    assert.ok(recall.includes('还没拿回橡皮') && recall.includes(feeling),recall);
+    assert.doesNotMatch(await d.send('后来他还给我了'),/着急|担心|难过|委屈/);
+  }
+});
+
+test('do not give the speaker someone else’s feeling or infer a denied feeling',async()=>{
+  for(const text of ['我还没拿回来不过我不着急','他还没还我他很着急','他说我没拿回来心里着急','是他着急我没有着急']){
+    const d=dialogue();
+    await d.send('他拿走了我的彩笔');
+    assert.doesNotMatch(await d.send(text),/你心里.*着急|你还是.*着急/);
+    assert.doesNotMatch(await d.send('你还记得后来怎么了吗'),/着急/);
+  }
+});
+
 test('spoken promises, pending returns and handovers are different events',async()=>{
   const d=dialogue();
   await d.send('他拿走了我的彩笔');
