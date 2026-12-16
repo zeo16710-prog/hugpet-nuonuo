@@ -4537,21 +4537,75 @@ function reply(raw){
       }
       return null;
     }
+    // A name for the game and who didn't invite whom can be corrected independently.
+    function playCorrection(s, prior) {
+      const corrected = s.replace(/^(?:不对|其实|我?(?:刚才|刚刚)?说(?:反|错)了|不是(?:[他她]们没[喊叫]我|我没[喊叫][他她]们))/, '');
+      const direction = /^(?:是|使)?(我|[他她]们)没(?:有)?(?:叫|喊|邀请)上?(我|[他她]们)(?:一起玩)?$/.exec(corrected);
+      if (direction && (direction[1] === '我') !== (direction[2] === '我')) {
+        const child = direction[1] === '我';
+        const missedBy = child ? 'child' : 'peers';
+        const who = child ? '你没叫上他们' : '他们没叫上你';
+        const reply = prior.missedBy === missedBy && prior.activity
+          ? '嗯，' + who + '一起' + prior.activity + '。' : '这次是' + who + '。';
+        return {reply,updates:{missedBy, inviting:child, promised:false}};
+      }
+      if (/^(?:到底|刚才)?是?谁没(?:有)?[喊叫]上?谁$/.test(s) ||
+          /^(?:刚才)?是?(?:我没(?:有)?[喊叫]上?[他她]们|[他她]们没(?:有)?[喊叫]上?我)[吗么]$/.test(s)) {
+        const reply = prior.missedBy === 'child' ? '你刚才说，是你没叫上他们。' :
+          prior.missedBy === 'peers' ? '你说的是他们没叫上你。' : '谁没叫谁，我还没听清楚。';
+        return {reply};
+      }
+      const change = /^(?:我刚才说的是(.{1,8}?)不是(.{1,8})|不是(.{1,8}?)(?:而是|是)(.{1,8}))$/.exec(corrected);
+      const activity = text => {
+        const game = /^(?:打)?(篮球|羽毛球)$/.exec(text);
+        if (game) return '打' + game[1];
+        if (/^(?:踢)?(?:足球|毽子)$/.test(text)) return text.startsWith('踢') ? text : '踢' + text;
+        if (/^(?:跳绳|踢球|捉迷藏|跳房子|玩老鹰捉小鸡)$/.test(text)) return text;
+      };
+      if (prior.activity === '') {
+        const clarified = activity(corrected.replace(/^(?:我说的)?是/, ''));
+        if (clarified) return {reply:'这次听清了，是' + clarified + '。',updates:{activity:clarified}};
+      }
+      if (!change || !prior.activity) return null;
+      if (activity(change[2] || change[3]) !== prior.activity) return null;
+      const next = activity(change[1] || change[4]);
+      return next ? {reply:'我听明白了，你说的是' + next + '。',updates:{activity:next}} :
+        {reply:'嗯，刚才的游戏我记错了。新的名字我没听清。',updates:{activity:''}};
+    }
+    function asksHowToInvite(s, group) {
+      // A misheard “我要” is not enough on its own. Require an ongoing
+      // play conversation and an intact request addressed to the group.
+      return /^(?:那)?我(?:应该|该|要|可以)?怎么(?:开口|说|跟[他她]们说|和[他她]们说)(?:呀|啊|呢)?$/.test(s) ||
+        (group && /^火药怎么[跟和][他她]们说[呀啊呢]?$/.test(s));
+    }
     // Remember the named game for adjacent voice turns, never the other children's intentions.
     function spokenGroupPlay(command, prior) {
       const s = command.replace(/^(?:可是|但是|后来|然后|那)?/,'').replace(/[呀啊呢]$/,'');
       const turn = (reply, updates) => ({reply, facts:{group:{...prior, invited:false, ...updates}}});
       if (/^(?:今天)?(?:下课(?:的?时候|后)?|刚才|课间)?[他她]们(?:都)?(?:去[玩完]了|出去玩了|一起玩)(?:却|也|都)?没(?:有)?叫(?:上)?我$/.test(s)) {
-        return turn('他们去玩的时候没叫上你呀。那会儿你在做什么？', {activity:'', promised:false});
+        return turn('他们去玩的时候没叫上你呀。那会儿你在做什么？', {activity:'', promised:false, missedBy:'peers', inviting:false});
       }
       const game = /^(?:今天)?(?:课间|下课后?)?(?:[他她]们|同学们|大家)(?:都)?(?:去|在|一起|正在)?(跳绳|踢球|踢足球|打篮球|打羽毛球|捉迷藏|跳房子|玩老鹰捉小鸡)了?((?:却|也|都)?没(?:有)?(?:叫|喊|带)上?我|美(?:喊|叫)我|只有我一个人在旁边)?$/.exec(s);
       if (game?.[2]) {
-        if (game[2].startsWith('美')) return turn('大家在' + game[1] + '。最后几个字，我没听清。', {activity:game[1],promised:false});
+        const facts = {activity:game[1],promised:false,missedBy:'',inviting:false};
+        if (game[2].startsWith('美')) return turn('大家在' + game[1] + '。最后几个字，我没听清。', facts);
+        if (!game[2].startsWith('只有')) facts.missedBy = 'peers';
         const detail = game[2].startsWith('只有') ? '你一个人在旁边' : '没叫上你';
-        return turn('大家在' + game[1] + '，' + detail + '呀。', {activity:game[1],promised:false});
+        return turn('大家在' + game[1] + '，' + detail + '呀。', facts);
       }
       if (game && prior) return turn('嗯，你说的是' + game[1] + '。', {activity:game[1], promised:false});
       if (!prior) return null;
+      const correction = playCorrection(s, prior);
+      if (correction) return turn(correction.reply, correction.updates);
+      if (/^我想(?:邀请|叫|喊)上?[他她]们(?:一起来|一起玩|一起来玩)$/.test(s)) {
+        return turn('你想叫上他们一起' + (prior.activity || '玩') + '呀。', {inviting:true});
+      }
+      if (prior.inviting && /^[他她]们(?:答应了|说好|同意了)$/.test(s)) {
+        return turn('他们答应你的邀请啦。', {inviting:false});
+      }
+      if (prior.inviting && /^[他她]们说(?:不想玩|不想来|不愿意)$/.test(s)) {
+        return turn('他们说这次不想参加。可以先让他们自己选。', {inviting:false});
+      }
       const mixed = playFeeling(s);
       if (mixed) return turn(mixed.reply, mixed.resolved ? {promised:false} : {});
       if (/^(?:我?等了(?:那么久|好久|半天|很久))?(?:现在|终于|这回|好不容易)?轮到我了(?:可是|但是|可)?我?(?:却|又|反而|已经)?不想(?:再)?玩了$/.test(s)) {
@@ -4570,7 +4624,7 @@ function reply(raw){
         return turn('嗯，你说的是害羞。慢慢来。');
       }
       if (/^[他她]们(?:又|也)?(?:问我(?:要不要|想不想)|叫我|喊我|邀请我)(?:一起|一块儿?)玩了?$/.test(s)) {
-        return turn('这回他们来邀请你一起玩了。', {invited:true});
+        return turn('这回他们来邀请你一起玩了。', {invited:true,inviting:false});
       }
       if (prior.invited && /^(?:[我或]?点了点头|我说好|我答应了)$/.test(s)) {
         return turn(s.includes('点头') ? '嗯，你点了点头。' : '你答应了呀。');
@@ -4603,15 +4657,15 @@ function reply(raw){
       if (/^(?:现在|这次|终于|这回)(?:终于|总算)?轮到我了$/.test(s)) {
         return turn('这回轮到你啦！', {promised:false});
       }
-      if (/^我?(?:刚才|刚刚)说的(?:是)?什么游戏$/.test(s) && prior.activity) {
-        return turn('你说的是' + prior.activity + '。');
+      if (/^我?(?:刚才|刚刚)说的(?:是)?什么游戏$/.test(s)) {
+        return turn(prior.activity ? '你说的是' + prior.activity + '。' : '游戏的名字我还没听清。');
       }
       const waiting = /^我(?:就|一直)?在旁边(站|看|等)了(?:好久|很久|半天)$/.exec(s);
       if (waiting) {
         return turn('你在旁边' + waiting[1] + '了好久啊。');
       }
       if (/^我(?:也|还|其实也)?想(?:跟[他她]们|和[他她]们)?(?:一起玩|加入|参加)$/.test(s)) {
-        return turn('你也想和他们一起' + (prior.activity || '玩') + '呀。');
+        return turn('你也想和他们一起' + (prior.activity || '玩') + '呀。', {inviting:false});
       }
       if (/^我(?:有点|还是|很)?(?:怕|害怕|担心)[他她]们(?:会)?(?:不要我|不让我(?:一起)?玩|不带我玩|不愿意|不同意|拒绝我)$/.test(s)) {
         return turn('你担心他们会说不。先不急着过去，我陪你待一会儿。');
@@ -4622,7 +4676,8 @@ function reply(raw){
       if (/^(?:你觉得|你说)?[他她]们(?:以后)?还会(?:跟|和)我(?:一起)?玩吗$/.test(s)) {
         return turn('我还不知道他们会怎么回答。你希望下次还能一起玩呀。');
       }
-      if (/^我(?:该|要|可以)?怎么(?:开口|跟[他她]们说|和[他她]们说)$/.test(s)) {
+      if (asksHowToInvite(s, prior)) {
+        if (prior.inviting) return turn('可以问问他们：“你们想和我一起' + (prior.activity || '玩') + '吗？”');
         return turn('可以试试这样问：“我也想一起' + (prior.activity || '玩') + '，下一轮能带上我吗？”');
       }
       return null;
@@ -5551,7 +5606,7 @@ function reply(raw){
           if (state.practice) state.practice = {...state.practice,step:'listen'};
           return finish('好，我先不问了。你慢慢讲。', '诺诺听到了。', null, priorFacts);
         }
-        if (listenOnly && (asksForIdeas(command) || asksForStory(command) || wantsNewTopic(command) ||
+        if (listenOnly && (asksForIdeas(command) || asksHowToInvite(command, priorFacts?.group) || asksForStory(command) || wantsNewTopic(command) ||
             /^(?:那|现在)?(?:我(?:要|该|可以)?怎么(?:办|开口|说|跟[他她]们?说)|你(?:可以问|来问|问我|能不能帮|帮我|觉得|会不会|喜欢))/.test(command))) listenOnly = false;
         if (voiceChat && /^(?:先不说这个了)?你会跳绳[吗么]$/.test(command)) {
           state.practice = null;

@@ -985,6 +985,43 @@ test('spoken alternatives separate mixed wishes from a denial or reported feelin
   }
 });
 
+test('spoken role reversal changes the invitation without replacing the corrected game',async()=>{
+  const d=dialogue();
+  await d.send('今天课间大家都在跳绳，只有我一个人在旁边');
+  assert.match(await d.send('那到底是谁没叫谁呀'),/没听清/);
+  assert.match(await d.send('不是他们没喊我，是我没喊他们'),/你没叫上他们/);
+  assert.match(await d.send('那到底是谁没叫谁呀'),/你没叫上他们/);
+  assert.match(await d.send('不是跳绳是踢足球'),/踢足球/);
+  assert.match(await d.send('我想邀请他们一起来'),/踢足球/);
+  assert.match(await d.send('但是我怕他们不愿意'),/担心/);
+  assert.match(await d.send('我应该怎么说呀'),/你们想和我一起踢足球吗/);
+  assert.match(await d.send('他们说不想玩'),/自己选/);
+  assert.match(await d.send('我刚才说的是什么游戏'),/踢足球/);
+  assert.match(await d.send('我说错了使他们没叫我'),/他们没叫上你/);
+  assert.match(await d.send('我要怎么跟他们说'),/带上我/);
+});
+
+test('a corrected game can be recalled even if who invites whom has changed twice',async()=>{
+  const d=dialogue();
+  await d.send('他们都在打篮球没喊我');
+  await d.send('我刚刚说反了是我没叫他们');
+  assert.match(await d.send('刚才是他们没喊我吗'),/你没叫上他们/);
+  await d.send('不是篮球，是羽毛球');
+  assert.match(await d.send('其实是我没叫他们一起玩'),/你没叫上他们一起打羽毛球/);
+  await d.send('你别再问我了，听我讲就好');
+  assert.match(await d.send('那我应该怎么说'),/你们想和我一起打羽毛球吗/);
+  assert.match(await d.send('火药怎么跟他们说'),/你们想和我一起打羽毛球吗/);
+  assert.doesNotMatch(await dialogue().send('火药怎么跟他们说'),/你们想和我一起/);
+  assert.match(await d.send('他们答应了'),/答应/);
+  assert.match(await d.send('不是我没叫他们，是他们没叫我'),/他们没叫上你/);
+  assert.match(await d.send('我刚才说的是跳绳不是打羽毛球'),/跳绳/);
+  assert.match(await d.send('刚才谁没叫谁'),/他们没叫上你/);
+  assert.match(await d.send('不是跳绳是梯舑子'),/没听清/);
+  assert.match(await d.send('我刚才说的是什么游戏'),/没听清/);
+  assert.match(await d.send('我说的是踢毽子'),/踢毽子/);
+  assert.match(await d.send('我刚才说的是什么游戏'),/踢毽子/);
+});
+
 test('spoken model prompt includes the story interruption guidance only for a conversation',()=>{
   const opts={spoken:true,stage:'chat',message:'然后呢然后呢',history:[{role:'assistant',content:'小兔在山上。'}]};
   assert.match(buildMessages(opts)[0].content,/只往下讲一小段/);
