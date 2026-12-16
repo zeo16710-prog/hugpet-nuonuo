@@ -4287,7 +4287,7 @@ function reply(raw){
       if (/我(?:也|好|很|现在|有点)?想(?:[跟向给对].{1,5})?(?:说对不起|道歉|补救)|怎么(?:[跟向].{1,5})?道歉|我(?:已经|都)?(?:道过歉|道歉了|说了对不起)|[他她]不(?:肯|愿意)?原谅我/.test(s)) return 'offer';
       return '';
     }
-    function repairTurn(message) {
+    function repairTurn(message, listenOnly = false) {
       const s = String(message || '').replace(/[，,。！？!?\s]/g, '');
       const chat = state.stage === 'chat';
       const prior = chat && state.practice?.kind === 'repair' ? state.practice : null;
@@ -4302,7 +4302,7 @@ function reply(raw){
       const ready = /^(?:好呀?|好啊|想|可以|嗯嗯?|行|愿意|试试)$/.test(s);
       const wantsSpace = /还不想|不原谅|不想原谅|不愿意原谅|不想和好|不想见|不想理/.test(s);
       if (prior && /^(?:算了|先不说了|不用了|不练了|不了|不想|不想了|先不练了)$/.test(s)) return turn('好，先停在这里。不用现在就决定。');
-      if (state.stage === 'detail' || listen || ((listeningBeforeStory() || prior?.step === 'listen') && !help)) {
+      if (state.stage === 'detail' || listenOnly || listen || ((listeningBeforeStory() || prior?.step === 'listen') && !help)) {
         if (wantsSpace) return turn('嗯，你现在还没准备好。可以慢慢来。','listen');
         if (/我不是故意的|我不小心/.test(s)) return turn('你想让我知道，那是一次不小心。我听到了。','listen');
         if (/讲个故事|陪我玩|换个话题/.test(s) && chat) return null;
@@ -4373,7 +4373,7 @@ function reply(raw){
       const need = playConcern(state.happened);
       return need ? {need, step:state.stage} : null;
     }
-    function playTurn(message) {
+    function playTurn(message, listenOnly = false) {
       const s = String(message || '').replace(/[，,。！？!?\s]/g, '');
       const prior = playContext();
       const topic = playConcern(s);
@@ -4396,7 +4396,7 @@ function reply(raw){
       if (state.stage === 'event') return turn(opening);
       if (done) return turn('嗯，后来事情有了变化。谢谢你把后面这一段也讲给我。');
       if (walkAway) return turn('好，先不去问也可以。你可以自己选接下来想做的事。');
-      if (state.stage === 'detail' || noAdvice || ((listeningBeforeStory() || prior?.step === 'listen') && !wantsHelp)) {
+      if (state.stage === 'detail' || listenOnly || noAdvice || ((listeningBeforeStory() || prior?.step === 'listen') && !wantsHelp)) {
         if (declined) return turn('嗯，你在意的是对方说了“不行”。我听着。','listen');
         const feeling = s.match(/难过|伤心|委屈|生气/);
         if (feeling && /^我/.test(s) && !/不|没|并非|才怪|他说|她说|他很|她很|同学很/.test(s)) return turn('嗯，你说的这份' + feeling[0] + '，我听见了。','listen');
@@ -4440,7 +4440,7 @@ function reply(raw){
       return /我(?:自己|其实|还|挺|很|蛮|也|真|特别|非常|超)*喜欢(?:这个(?:称呼|外号|绰号|名字)?|他们这样叫我|的)?(?:呀|啊|啦)?[！!?？]*$|我让他们这样叫|我觉得很好听/.test(s) &&
         !/不喜欢|讨厌|难听|不愿意|不想|不舒服|难过|以前|原来/.test(s);
     }
-    function teasingTurn(s) {
+    function teasingTurn(s, listenOnly = false) {
       const prior = teasingContext();
       const fresh = teasingTopic(s);
       const topic = fresh || prior?.topic;
@@ -4457,6 +4457,7 @@ function reply(raw){
       const echo = dislikes ? (name ? '嗯，你不喜欢别人这样叫你。' : '你不喜欢他们这样开玩笑。') :
         name ? '嗯，你说的是别人给你起的外号。' : '你说有人拿你开玩笑。我在听。';
       if (state.stage === 'event' || state.stage === 'detail') return turn(echo);
+      if (listenOnly) return turn(echo,'listen');
       if (state.stage === 'next') return turn('好，按你自己的步子来。');
       if (prior && /^(?:不|不想|不想了|不要|算了|先不用|不用了|不了|不愿意|不想去说)$/.test(s)) return turn('好，先不练了。你可以慢慢想。','listen');
       if (/只想说|听我说|先听|听我讲|别教|不想练|不练了|先不练|不想听建议/.test(s)) return turn('好，我先听你讲。','listen');
@@ -4597,7 +4598,7 @@ function reply(raw){
       const noun = disputeItem(state.happened);
       return noun ? {noun,step:state.stage} : null;
     }
-    function belongingsTurn(message) {
+    function belongingsTurn(message, listenOnly = false) {
       const s = String(message || '').replace(/[，,。！!？?、\s]/g, '');
       const previous = belongingsContext();
       const item = disputeItem(s);
@@ -4635,6 +4636,7 @@ function reply(raw){
       }[need];
       if (state.stage === 'event') return turn(reflect || '嗯，你说的是自己的' + noun + '。我在听。');
       if (state.stage === 'detail') return turn(reflect || '嗯，关于' + noun + '的这一段，我也听到了。');
+      if (listenOnly) return turn((reflect || '嗯，是你的' + noun + '。') + '我听着。','listen',need);
       if (/只想说|听我说|只想让你听|先听着|不想听建议|不要出主意|别给我出主意|不想想办法|先别教我/.test(s)) return turn('好，你说，我听着。','listen',need);
       const practice = /怎么说|该说什么|帮我想|想办法|练一句|试着说|教我说|我想练|练一练|怎么办/.test(s);
       if (!practice && (listeningBeforeStory() || (item && previous?.noun === item && previous.step === 'listen'))) {
@@ -4705,8 +4707,39 @@ function reply(raw){
     function listeningBeforeStory() {
       return state.stage === 'chat' && state.practice?.kind === 'listening';
     }
-    // A short aside can change how we respond without losing the original topic.
-    // Match complete turns, so a quote or a longer disclosure still reaches its own handler.
+    function listeningPreference(s) {
+      const only = /^(?:我)?(?:就|只|只是|就只)想(?:跟你|和你|自己)?(?:说说|讲讲|聊聊|说完|讲完)(?:而已)?(?:你(?:先)?听(?:着|我说|我讲)(?:就好|就行)?)?$/.test(s);
+      const wait = /^(?:我(?:只|只是|就)?想让你|你?(?:可以|能不能|能|可不可以)?)先?(?:听我(?:讲|说)(?:完)?|听着|听我说说)(?:就好|就行|吧|吗|好吗|好不好)?[?？]*$/.test(s)
+        || /^我(?:只|只是|就)?想让你听$/.test(s);
+      const noAdvice = /^(?:我)?(?:现在|暂时)?你?先?(?:不用|别|不要|不想|不需要)(?:让你|你)?(?:急着)?(?:给我建议|教我(?:怎么说)?|帮我想办法|给我出个?主意|(?:听|要)?(?:你的)?建议)(?:了|啦)?$/.test(s);
+      if (/^我(?:还是|现在)?想?先?自己(?:想办法|想一想|想想|试试|试一下)$/.test(s)) return '好，你可以自己想一想。我就在这儿。';
+      if (noAdvice) return '好，我先不出主意。你说，我听着。';
+      if (only || wait) return '好，你慢慢讲，我听着。';
+      return '';
+    }
+    function incidentTurn(message, listenOnly = false) {
+      return teasingTurn(message.replace(/[，,。！？!?\s]/g, ''),listenOnly) || repairTurn(message,listenOnly) ||
+        playTurn(message,listenOnly) || belongingsTurn(message,listenOnly);
+    }
+    // Speech transcripts can join the story and a complete request without a comma.
+    // Only split at the edges, never inside a quote or a reported request.
+    function listeningStory(s) {
+      if (!/听|建议|教我|主意|自己|想办法|说说|讲讲/.test(s)) return null;
+      for (let n = Math.min(s.length - 1, 24); n >= 4; n--) {
+        const tail = s.slice(-n);
+        if (/^[我你]/.test(tail) && listeningPreference(tail)) {
+          const story = s.slice(0,-n);
+          if (!/(?:说|问|告诉我|不是|[“「『"：:])$/.test(story)) return incidentTurn(story,true);
+        }
+        if (/^[我你]/.test(s) && listeningPreference(s.slice(0,n))) {
+          const story = s.slice(n);
+          const after = story.replace(/^(?:但是|但|可是|不过|还是|而是)/,'');
+          if (/^才怪/.test(after) || asksForIdeas(after) || asksForCompany(after) || /怎么办|怎么说|帮我想|教我|我想练|想听听?你的/.test(after)) return null;
+          return incidentTurn(story,true);
+        }
+      }
+      return null;
+    }
     function listeningTurn(message) {
       const chat = state.stage === 'chat';
       if (!chat && state.stage !== 'detail') return null;
@@ -4720,13 +4753,12 @@ function reply(raw){
         const context = prior?.kind === 'belongings' ? {...prior,need:''} : prior;
         return listen('嗯，刚才我没听明白。你慢慢说，我先不猜了。', context);
       }
-      const only = /^(?:我)?(?:就|只|只是|就只)想(?:跟你|和你|自己)?(?:说说|讲讲|聊聊|说完|讲完)(?:而已)?(?:你(?:先)?听(?:着|我说|我讲)(?:就好|就行)?)?$/.test(s);
-      const wait = /^(?:我(?:只|只是|就)?想让你|你?(?:可以|能不能|能|可不可以)?)先?(?:听我(?:讲|说)(?:完)?|听着|听我说说)(?:就好|就行|吧|吗|好吗|好不好)?[?？]*$/.test(s)
-        || /^我(?:只|只是|就)?想让你听$/.test(s);
-      const noAdvice = /^(?:我)?(?:现在|暂时)?你?先?(?:不用|别|不要|不想|不需要)(?:让你|你)?(?:急着)?(?:给我建议|教我(?:怎么说)?|帮我想办法|给我出个?主意|(?:听|要)?(?:你的)?建议)(?:了|啦)?$/.test(s);
-      if (/^我(?:还是|现在)?想?先?自己(?:想办法|想一想|想想|试试|试一下)$/.test(s)) return listen('好，你可以自己想一想。我就在这儿。');
-      if (noAdvice) return listen('好，我先不出主意。你说，我听着。');
-      if (only || wait) return listen('好，你慢慢讲，我听着。');
+      const preference = listeningPreference(s);
+      if (preference) return listen(preference);
+      if (chat) {
+        const story = listeningStory(s);
+        if (story) return story;
+      }
       if (chat && !prior) return null;
       if (/^我还(?:没说完|没讲完|想说|想讲)$/.test(s) || (prior?.step === 'listen' && /^(?:嗯嗯?|还有)$/.test(s))) {
         return listen('我在听呢。');
@@ -4891,9 +4923,7 @@ function reply(raw){
       const words = message.replace(/[，,。！!\s]/g,'');
       const request = chat && state.practice && (asksForCompany(words) || asksForIdeas(words)) ? '教我说' : message;
       if (chat && asksForStory(message)) state.practice = null;
-      const turn = practiceFollowUp(message) || listeningTurn(message) ||
-        teasingTurn(request.replace(/[，,。！？!?\s]/g, '')) || repairTurn(request) || playTurn(request) ||
-        belongingsTurn(request);
+      const turn = practiceFollowUp(message) || listeningTurn(message) || incidentTurn(request);
       state.practice = chat && turn ? turn.next : null;
       if (turn) return finish(turn.line, '诺诺已在本机回应你。');
       status.textContent = '诺诺正在想怎么回应你…';

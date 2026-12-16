@@ -50,6 +50,42 @@ test('a listening detour preserves the child’s request and respects a revised 
   }
 });
 
+test('a request to listen can be part of the story, even without speech punctuation', async () => {
+  for (const [line,heard,expected] of [
+    ['他们不带我玩，我不想让你教我怎么说',/一起玩/,/下一轮.*一起玩/],
+    ['我把同桌的积木碰倒了我不想让你教我怎么说',/听/,/积木.*搭回去/],
+    ['他们给我起外号，我不喜欢，我想自己想办法',/不喜欢/,/叫我的名字/],
+    ['我不需要你帮我想办法明明轮到我了',/轮到谁/,/排到谁/],
+    ['我想自己想办法，可是明明轮到我了',/轮到谁/,/排到谁/],
+    ['同桌拿走了我的彩笔，我想拿回来，我不想让你教我怎么说',/拿回.*彩笔/,/彩笔还给我/],
+    ['你能先听我说完吗？同桌拿了我的橡皮，我想让他先问我',/橡皮.*先问/,/橡皮.*先问我/],
+  ]) {
+    for (const deviceOnly of [false,true]) {
+      let calls=0;
+      const chat=dialog({fetch:async()=>{calls++;throw Error('offline')}});
+      Object.assign(chat.state,{stage:'chat',deviceOnly});
+      const answer=await chat.send(line);
+      assert.match(answer,heard,line);
+      assert.doesNotMatch(answer,/练一句|试试|？|“/,line);
+      assert.equal(chat.state.practice?.step,'listen',line);
+      assert.equal(chat.state.cloudHistory[0].content,line);
+      assert.match(await chat.send('我还是有点委屈'),/委屈/);
+      assert.match(await chat.send('你有什么好办法吗？'),expected,line);
+      assert.equal(calls,0);
+    }
+  }
+});
+
+test('a quoted refusal does not silence a request or suppress help for repeated harm', async () => {
+  const chat=dialog();
+  chat.state.stage='chat';
+  assert.match(await chat.send('他们不带我玩，他说“我想自己想办法”，我该怎么说？'),/下一轮/);
+  assert.match(await chat.send('我想自己想办法，但现在想听听你的建议'),/下一轮/);
+  assert.match(await chat.send('他们天天给我起外号，我不想听建议'),/老师|大人/);
+  assert.equal(chat.state.practice,null);
+  assert.equal(chat.state.cloudHistory.length,0);
+});
+
 test('declining advice wins over embedded requests, but asking later uses the same concern', async () => {
   for (const [story,request,expected] of [
     ['他们不带我玩','我该怎么跟他们说呀？',/下一轮.*一起玩/],
