@@ -4254,7 +4254,7 @@ function reply(raw){
       const ready = /^(?:好呀?|好啊|想|可以|嗯嗯?|行|愿意|试试)$/.test(s);
       const wantsSpace = /还不想|不原谅|不想原谅|不愿意原谅|不想和好|不想见|不想理/.test(s);
       if (prior && /^(?:算了|先不说了|不用了|不练了|不了|不想|不想了|先不练了)$/.test(s)) return turn('好，先停在这里。不用现在就决定。');
-      if (state.stage === 'detail' || listen || (prior?.step === 'listen' && !help)) {
+      if (state.stage === 'detail' || listen || ((listeningBeforeStory() || prior?.step === 'listen') && !help)) {
         if (wantsSpace) return turn('嗯，你现在还没准备好。可以慢慢来。','listen');
         if (/我不是故意的|我不小心/.test(s)) return turn('你想让我知道，那是一次不小心。我听到了。','listen');
         if (/讲个故事|陪我玩|换个话题/.test(s) && chat) return null;
@@ -4348,10 +4348,10 @@ function reply(raw){
       if (state.stage === 'event') return turn(opening);
       if (done) return turn('嗯，后来事情有了变化。谢谢你把后面这一段也讲给我。');
       if (walkAway) return turn('好，先不去问也可以。你可以自己选接下来想做的事。');
-      if (state.stage === 'detail' || noAdvice || (prior?.step === 'listen' && !wantsHelp)) {
+      if (state.stage === 'detail' || noAdvice || ((listeningBeforeStory() || prior?.step === 'listen') && !wantsHelp)) {
         if (declined) return turn('嗯，你在意的是对方说了“不行”。我听着。','listen');
         const feeling = s.match(/难过|伤心|委屈|生气/);
-        if (feeling && !/不|没|并非|才怪/.test(s)) return turn('嗯，你说的这份' + feeling[0] + '，我听见了。','listen');
+        if (feeling && /^我/.test(s) && !/不|没|并非|才怪|他说|她说|他很|她很|同学很/.test(s)) return turn('嗯，你说的这份' + feeling[0] + '，我听见了。','listen');
         if (!guided && !topic && /讲个故事|陪我玩|你喜欢什么颜色/.test(s)) return null;
         return turn(topic ? opening + '你慢慢说，我听着。' : '嗯，这一段我也听到了。','listen');
       }
@@ -4424,7 +4424,7 @@ function reply(raw){
       }
       if (state.stage === 'hope') return turn('嗯，我听到了你的想法。');
       if (/难过|伤心|委屈|生气|尴尬|不舒服/.test(s)) return turn('嗯，这一段不好受。你可以慢慢讲。','listen');
-      if (prior?.step === 'listen' && dislikes) return turn(echo,'listen');
+      if (listeningBeforeStory() || (prior?.step === 'listen' && dislikes)) return turn(echo,'listen');
       if (dislikes) return turn(echo + '想练一句让对方停下来的话吗？','offer');
       if (fresh) return turn(name ? '这个外号，你自己喜欢吗？' : echo,'clarify');
       return null;
@@ -4518,6 +4518,9 @@ function reply(raw){
       if (state.stage === 'detail') return turn(reflect || '嗯，关于' + noun + '的这一段，我也听到了。');
       if (/只想说|听我说|只想让你听|先听着|不想听建议|不要出主意|别给我出主意|不想想办法|先别教我/.test(s)) return turn('好，你说，我听着。','listen',need);
       const practice = /怎么说|该说什么|帮我想|想办法|练一句|试着说|教我说|我想练|练一练|怎么办/.test(s);
+      if (!practice && (listeningBeforeStory() || (item && previous?.step === 'listen'))) {
+        return turn(reflect || '嗯，是你的' + noun + '。我在听。','listen',need);
+      }
       if (step === 'listen' && !practice && !item) {
         if (decline) return turn('嗯，这次你不想借。我听到了。','listen','decline');
         if (reflect && (ask || back)) return turn(reflect + '我听到了。','listen',need);
@@ -4543,6 +4546,44 @@ function reply(raw){
       if (item && !practice) return turn('说到你的' + noun + '，你最想让我听懂的是哪一点？','clarify','');
       if (practice || (step === 'clarify' && /不知道|说不清|想不到/.test(s))) return turn('是想先拿回' + noun + '，还是希望别人先问你？也可以是别的。','choose','');
       return null;
+    }
+    function listeningBeforeStory() {
+      return state.stage === 'chat' && state.practice?.kind === 'listening';
+    }
+    // A short aside can change how we respond without losing the original topic.
+    // Match complete turns, so a quote or a longer disclosure still reaches its own handler.
+    function listeningTurn(message) {
+      const chat = state.stage === 'chat';
+      if (!chat && state.stage !== 'detail') return null;
+      const prior = chat ? state.practice : null;
+      const s = message.replace(/[，,。！!～~…\s]/g,'').replace(/^诺诺/,'');
+      const listen = (line, context = prior) => ({
+        line, next: chat ? {...(context || {kind:'listening'}),step:'listen'} : null
+      });
+      if (/^(?:不对|不是|等等)?(?:我?不是这个意思|不是这样的|你(?:好像)?(?:听错了?|没听懂|理解错了?|弄错了?))(?:呀|啊|啦)?$/.test(s)) {
+        // Keep the item, not a request the child may have just rejected.
+        const context = prior?.kind === 'belongings' ? {...prior,need:''} : prior;
+        return listen('嗯，刚才我没听明白。你慢慢说，我先不猜了。', context);
+      }
+      const only = /^(?:我)?(?:就|只|只是|就只)想(?:跟你|和你|自己)?(?:说说|讲讲|聊聊|说完|讲完)(?:而已)?(?:你(?:先)?听(?:着|我说|我讲)(?:就好|就行)?)?$/.test(s);
+      const wait = /^(?:你)?(?:先)?(?:听我(?:讲|说)(?:完)?|听着|听我说说)(?:就好|就行|吧)?$/.test(s);
+      const noAdvice = /^(?:你)?(?:先)?(?:不用|别|不要)(?:急着)?(?:给我建议|教我|教我怎么说|帮我想办法|给我出主意)(?:了|啦)?$/.test(s);
+      if (only || noAdvice || wait) return listen('好，你慢慢讲，我听着。');
+      if (chat && !prior) return null;
+      if (prior?.step === 'listen' && /^(?:嗯嗯?|还有|我还没说完|我还想说|我还想讲)$/.test(s)) {
+        return listen('我在听呢。');
+      }
+      const feeling = '(委屈|生气|难过|伤心|失落|尴尬|着急|紧张|害怕|不开心|难受)';
+      const correction = new RegExp('^(?:不对)?(?:我)?(?:不是|没有|没)' + feeling + '(?:而是|其实是|我是|是|我只是|我其实是)');
+      const rest = s.replace(correction,'');
+      const named = new RegExp('^(?:我)?(?:现在|刚才|当时|其实)?(?:只是|就是)?(?:觉得|感觉)?(?:很|有点|有一点|特别|好|太|挺|真的)?' + feeling + '(?:了|的|呀|啊)?$').exec(rest);
+      if (!named) return null;
+      const word = named[1];
+      if (rest !== s) return listen('嗯，你说的是' + word + '。谢谢你告诉我。');
+      if (word === '害怕' || word === '紧张') return listen('我听见你说' + word + '了。不用急着往下讲。');
+      if (word === '生气') return listen('生气也可以说出来。我在听呢。');
+      if (word === '委屈') return listen('嗯，这件事让你觉得委屈。你慢慢说。');
+      return listen('嗯，你说的“' + word + '”，我听到了。');
     }
     function localCompanionReply(message) {
       const text = String(message || '').trim().slice(0, 160);
@@ -4669,7 +4710,7 @@ function reply(raw){
         return finish(localCompanionReply(message), '诺诺听到了。');
       }
       const chat = state.stage === 'chat';
-      const turn = teasingTurn(message.replace(/[，,。！？!?\s]/g, '')) || repairTurn(message) || playTurn(message) ||
+      const turn = listeningTurn(message) || teasingTurn(message.replace(/[，,。！？!?\s]/g, '')) || repairTurn(message) || playTurn(message) ||
         belongingsTurn(message);
       state.practice = chat && turn ? turn.next : null;
       if (turn) return finish(turn.line, '诺诺已在本机回应你。');

@@ -25,6 +25,94 @@ function dialog(overrides = {}) {
     + '({state, rewindDialogue, localCompanionReply, wantsPause, wantsNewTopic, interruptChatTurn, send: m => askCloud(m, {})})', env);
 }
 
+test('a listening detour preserves the child’s request and respects a revised feeling', async () => {
+  for (const deviceOnly of [false,true]) {
+    let calls = 0;
+    const chat = dialog({
+      localAIEnabled:()=>true,localAI:{ready:true},
+      askLocalAI: async()=>{calls++;return '你应该马上去找他。';},
+      fetch: async()=>{calls++;throw Error('unexpected');}
+    });
+    Object.assign(chat.state,{stage:'chat',deviceOnly});
+    await chat.send('同桌拿了我的彩笔');
+    await chat.send('我希望他先问我');
+    const heard = await chat.send('我只是想说说，你听着就好');
+    assert.match(heard,/听/);
+    assert.doesNotMatch(heard,/练一句|应该|？/);
+    assert.match(await chat.send('我有点生气'), /生气/);
+    const corrected = await chat.send('不是生气，我是觉得委屈');
+    assert.match(corrected,/委屈/);
+    assert.doesNotMatch(corrected,/生气|？|可以试/);
+    assert.doesNotMatch(await chat.send('嗯'),/试试|？/);
+    assert.match(await chat.send('那我怎么说'),/彩笔.*先问我/);
+    assert.equal(calls,0);
+  }
+});
+
+test('a correction cancels the previous suggestion, then the child can give a new reason', async () => {
+  const chat = dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  await chat.send('他拿走了我的橡皮');
+  await chat.send('我想拿回来');
+  const answer = await chat.send('诺诺，不是这个意思呀');
+  assert.match(answer,/听错|没听|听岔|理解错/);
+  assert.doesNotMatch(answer,/还给我|练|？/);
+  assert.doesNotMatch(await chat.send('我只是想让他先问我'),/还给我|拿回|？/);
+  const line=await chat.send('教我说');
+  assert.match(line,/橡皮.*先问我/);
+  assert.doesNotMatch(line,/还给我/);
+});
+
+test('listening retains enough context for support but does not turn quotes or negations into feelings', async () => {
+  const chat=dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  await chat.send('他们给我起了个外号');
+  await chat.send('我只想说说');
+  await chat.send('我有一点委屈');
+  assert.match(await chat.send('他们每次都这样'), /老师|大人/);
+  assert.equal(chat.state.practice,null);
+  await chat.send('同学拿走了我的尺子');
+  await chat.send('你听我讲完就好');
+  assert.match(await chat.send('我很难过'),/难过/);
+  assert.match(await chat.send('他们天天都这样'),/老师|大人/);
+  for (const line of ['我不难过了','他说他很难过','你是不是难过','我不是很难过']) {
+    await chat.send('他们不让我玩');
+    await chat.send('你先听我说就好');
+    assert.doesNotMatch(await chat.send(line),/你说的是难过|你说的这份难过|你现在很难过/);
+  }
+  await chat.send('他们不让我玩');
+  await chat.send('我只是想说说');
+  assert.match(await chat.send('讲个故事'), /扣子/);
+  assert.equal(chat.state.practice,null);
+});
+
+test('guided listening reflects the corrected feeling instead of repeating the incident', async () => {
+  for(const happened of ['他们不让我玩','同学拿走了我的彩笔','他们给我起外号','我把同桌的积木弄倒了']) {
+    const chat=dialog();
+    Object.assign(chat.state,{stage:'detail',happened,deviceOnly:true});
+    const reply=await chat.send('我不是生气，我是有点难过');
+    assert.match(reply,/难过/);
+    assert.doesNotMatch(reply,/生气|试试|？|应该/);
+  }
+});
+
+test('asking to be heard before telling the story carries into the first conflict turn', async () => {
+  for (const [story,request,example] of [
+    ['同桌拿了我的橡皮，我想拿回来','那我怎么说','橡皮还给我'],
+    ['他们不带我玩','教我说','下一轮'],
+    ['同学给我起了外号，我不喜欢','我想练一句','叫我的名字'],
+    ['我把同桌的积木碰倒了','我想道歉','搭回去']
+  ]) {
+    const chat = dialog();
+    Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+    assert.match(await chat.send('我只想说说'), /听/);
+    const reply=await chat.send(story);
+    assert.doesNotMatch(reply,/？|一起练|愿意试|可以试试/,story);
+    assert.match(await chat.send('我有点委屈'), /委屈/);
+    assert.ok((await chat.send(request)).includes(example),story);
+  }
+});
+
 test('a child can correct the point of a disagreement and rehearse in their own words', async () => {
   let requests = 0;
   const chat = dialog({fetch: async () => {requests++; throw Error('offline');}});
@@ -339,7 +427,10 @@ test('listening drops unsolicited instructions without cutting off the useful op
     const chat = generatedDialog('detail',answer,deviceOnly);
     assert.equal(await chat.send('我还记得那句玩笑'), '那句玩笑，你还记得很清楚。');
     const more = generatedDialog('chat',answer,deviceOnly);
-    assert.equal(await more.send('你先听我说就好'), '那句玩笑，你还记得很清楚。');
+    // A standalone listening request stays local. A request inside a story
+    // must still filter advice from either model's actual reply.
+    assert.match(await more.send('你先听我说就好'), /我听着/);
+    assert.equal(await more.send('我还记得那句玩笑，你先听我说就好'), '那句玩笑，你还记得很清楚。');
   }
 });
 
