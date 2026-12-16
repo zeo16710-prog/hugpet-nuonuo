@@ -4797,6 +4797,63 @@ function reply(raw){
     const feelingRepair = new RegExp('^我?(?:不是|没有|没)(' + spokenFeelingWords + ')(?:而是|其实是|我是|是|我只是|我其实是)(?:我)?(?:觉得|感觉)?(有点|很|有一点|特别|挺|好)?(' + spokenFeelingWords + ')了?$');
     const feelingOwner = new RegExp('^是([他她])(' + spokenFeelingWords + ')我(?:没有|没|不)\\2了?$');
     const spokenFeeling = (degree,word) => (degree || '') + (word === '急' ? '着急' : word);
+    // Keep the peer's proposed return time separate from the child's own need.
+    const returnPlan = /^[他她](?:却|又)?(说|答应)(?:会)?(明天|今天|下课|放学|下午|下个星期|下周|一会儿?|等一下)了?(?:再|才)?还(?:给?我)?了?$/;
+    const usePlan = /^我(现在|今天|明天|下午|上午|中午|一会儿?|等一下|下节课|下课|放学)(上(?:美术|数学|语文|手工|英语|科学)?课)?(?:就|才|还)?(?:要|得|需要)用(?:的|了)?$/;
+    function spokenItemTiming(event,noun,last,feeling,recall) {
+      if (last?.status === 'returned') return null;
+      const s = event.replace(/^可(?=我)/,'').replace(/一会[而耳](?=上|就|要)/,'一会儿');
+      const parts = s.split(/(?:可是|可|但|但是|不过)?(?=[他她](?:却|又)?(?:说|答应)|我(?:现在|今天|明天|下午|上午|中午|一会|等一下|下节课|下课|放学))/).filter(Boolean);
+      const use = parts.map(part=>usePlan.exec(part)).find(Boolean);
+      // 还 and 环 sound identical here. Only accept this repair alongside a
+      // complete statement of when the item is needed.
+      const plan = parts.map(part=>returnPlan.exec(use ? part.replace(/才环$/,'才还') : part)).find(Boolean);
+      const parsed = parts.length > 0 && parts.length === Number(!!plan) + Number(!!use);
+      const prior = last?.noun === noun ? last : null;
+      const timing = prior?.returnAt || prior?.useAt;
+      if (!parsed && !timing) return null;
+      const update = {...prior,noun};
+      if (parsed) {
+        if (plan) {
+          update.status = plan[1] === '答应' ? 'promised' : 'planned';
+          update.returnAt = plan[2];
+        }
+        if (use) {
+          update.status ||= 'needed';
+          update.useAt = use[1];
+          update.lesson = use[2] || '';
+        }
+        if (feeling) update.emotion = spokenFeeling(feeling[1],feeling[2]);
+      } else if (!recall) {
+        const correction = /^不是(今天|明天|下午|上午)是(今天|明天|下午|上午)(?:才|就)?(?:要)?用$/.exec(s);
+        if (correction && correction[1] === update.useAt) {
+          update.useAt = correction[2];
+          update.lesson = '';
+          return {line:'哦，你是' + update.useAt + '要用' + noun + '。',update};
+        }
+        const when = (update.useAt || '') + (update.lesson || '');
+        if (/^(?:那)?你还?记得我什么时候(?:要|得)?用吗?$/.test(s)) {
+          return {line:when ? '你说你' + when + '要用' + noun + '。' : '你什么时候要用' + noun + '，我还不确定。',update};
+        }
+        if (when && /^(?:那)?(?:我)?(?:该|要)?怎么(?:跟|和)[他她]说$/.test(s)) {
+          return {line:'可以说：“我' + when + '要用' + noun + '，能先还给我吗？”',update};
+        }
+        if (when && /^(?:那)?(?:我)?(?:要是|如果)?(?:我)?(?:还是)?拿不回来怎么办$/.test(s)) {
+          return {line:'可以先问问老师：“我' + when + '要用' + noun + '，能先借我用一下吗？”',update};
+        }
+        return null;
+      }
+      const due = update.returnAt ? '对方' + (update.status === 'promised' ? '答应' : '说会') + '在' + update.returnAt + '把' + noun + '还给你' : '';
+      const need = update.useAt ? '你' + update.useAt + (update.lesson || '') + '要用' + noun : '';
+      let detail = due || need;
+      if (due && need) {
+        const later = /^(明天|下周|下个星期)$/.test(update.returnAt) && /^(现在|今天|下午|上午|中午|一会儿?|等一下)$/.test(update.useAt);
+        detail = use?.[2] && !plan && !recall ? '原来' + need :
+          need + (later ? '，可对方说' + update.returnAt + '才还' : '，对方说' + update.returnAt + '还');
+      }
+      const line = (recall ? '你说，' : '') + detail + (update.emotion ? '，你' + update.emotion : '') + '。';
+      return {line,update};
+    }
     // An agreement is not a handover. Keep the latest update on the spoken
     // exchange only, so a finished dispute no longer triggers rehearsal.
     function spokenReturnUpdate(s, prior, last) {
@@ -4810,6 +4867,10 @@ function reply(raw){
       // first-person cue and require the part before it to be a complete event.
       const feeling = feelingTail.exec(words);
       const event = feeling ? words.slice(0,feeling.index).replace(/[呢呀啊]$/,'') : words;
+      if (event) {
+        const timing = spokenItemTiming(event,noun,last,feeling,recall);
+        if (timing) return timing;
+      }
       if (last && !recall) {
         // A correction replaces just the feeling, even after rehearsal ended.
         const owner = feelingOwner.exec(words);

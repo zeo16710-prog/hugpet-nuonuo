@@ -258,6 +258,54 @@ test('short spoken repairs replace the feeling but keep the active item and outc
   }
 });
 
+test('a peer’s return date and the child’s use time remain separate in either order',async()=>{
+  for(const turns of [
+    ['他说明天还给我','可我今天就得用'],
+    ['他说明天还给我可我今天就要用'],
+    ['我今天就要用他却说明天才环'],
+    ['我今天就要用','她说明天还给我'],
+    ['他说明天还给我可是我今天上课就要用我有点着急']
+  ]){
+    const d=dialogue();
+    await d.send('他拿走了我的彩笔');
+    let line;
+    for(const turn of turns) line=await d.send(turn);
+    assert.match(line,/今天.*彩笔.*明天/,turns.join(' '));
+    assert.doesNotMatch(line,/练|老师|？/);
+    if(turns.at(-1).includes('着急')) assert.match(line,/有点着急/);
+    assert.match(await d.send('你记得我什么时候要用吗'),/今天.*彩笔/);
+    assert.match(await d.send('我下午上美术课要用的'),/下午上美术课.*彩笔/);
+    assert.match(await d.send('我要是拿不回来怎么办呀'),/老师.*下午上美术课.*彩笔/);
+    await d.send('他后来还给我了');
+    assert.doesNotMatch(await d.send('你记得我什么时候要用吗'),/美术课/);
+  }
+});
+
+test('spoken use deadline corrections and advice preserve the item without inventing a plan',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的橡皮');
+  await d.send('她说放学了再还我');
+  assert.match(await d.send('你记得我什么时候要用吗'),/不确定/);
+  assert.match(await d.send('可我今天就得用'),/今天.*橡皮.*放学/);
+  assert.match(await d.send('不是今天是明天才用'),/明天.*橡皮/);
+  assert.match(await d.send('那我该怎么跟他说呢'),/明天.*橡皮/);
+  await d.send('换个话题我想听一个故事');
+  assert.doesNotMatch(await d.send('你记得我什么时候要用吗'),/明天|橡皮/);
+  const a=dialogue();
+  await a.send('他拿走了我的水杯');
+  assert.doesNotMatch(await a.send('我现在就要用'),/对方|答应|明天/);
+  assert.match(await a.send('我一会而上美术课要用'),/一会儿上美术课/);
+});
+
+test('unrelated, negated and quoted deadlines are never stated as the child’s need',async()=>{
+  for(const phrase of ['我今天不用','他说我今天就要用','我明天不要用','他说明天才环','我不确定我今天要用吗']){
+    const d=dialogue();
+    await d.send('他拿走了我的彩笔');
+    assert.doesNotMatch(await d.send(phrase),/你今天要用|你明天要用|在明天把彩笔还给你/);
+    assert.doesNotMatch(await d.send('你记得我什么时候要用吗'),/今天.*彩笔|明天.*彩笔/);
+  }
+});
+
 test('spoken promises, pending returns and handovers are different events',async()=>{
   const d=dialogue();
   await d.send('他拿走了我的彩笔');
