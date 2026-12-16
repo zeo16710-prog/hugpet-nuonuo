@@ -596,7 +596,7 @@ test('a spoken topic reset keeps the call local and lets the voice loop speak ex
   const start=html.indexOf('function restart(',html.indexOf('function renderCasualChat('));
   const end=html.indexOf('function interruptForTyping()',start);
   assert.ok(start>0 && end>start);
-  for(const call of [{},null]){
+  for(const call of [{},{message:'我们先换个话题吧。'},{message:'先换一个话题好吗？'},null]){
     const state={voiceLocal:true,practice:{kind:'belongings'},cloudHistory:[{content:'旧话题'}],cloudReply:'旧回答'};
     const log=['旧话题'],speech=[];
     let stops=0;
@@ -606,7 +606,7 @@ test('a spoken topic reset keeps the call local and lets the voice loop speak ex
       readAloud:true,speakListeningLine(line){speech.push(line);},window:{speechSynthesis:{cancel(){}}},
       reviewLongInput:()=>false};
     const run=runInNewContext('let lastLine="旧回答";'+html.slice(html.indexOf('function wantsNewTopic('),html.indexOf('function keepsTopic('))
-      +html.slice(start,end)+'(call=>call ? advance("诺诺我们换个话题吧",call) : restart())',env);
+      +html.slice(start,end)+'(call=>call ? advance(call.message || "诺诺我们换个话题吧",call) : restart())',env);
     const reply=await run(call);
     assert.equal(state.practice,null);
     assert.equal(state.cloudHistory.length,0);
