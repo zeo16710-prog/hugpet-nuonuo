@@ -4854,6 +4854,59 @@ function reply(raw){
       const line = (recall ? '你说，' : '') + detail + (update.emotion ? '，你' + update.emotion : '') + '。';
       return {line,update};
     }
+    // Borrowing another pen doesn't resolve what happened to the original.
+    function spokenSparePen(words,last,recall) {
+      if (!last || (!last.useAt && !last.spare) || !/^(?:彩色铅笔|水彩笔|彩笔|画笔|钢笔|铅笔|笔)$/.test(last.noun)) return null;
+      const {noun,spare} = last;
+      const say = (line,kind,from='',extra={}) => ({
+        line,update:{...last,...extra,spare:{kind,from}}
+      });
+      if (recall && spare) {
+        const from = spare.from;
+        const event = {
+          plan:'你想先借一支' + noun,
+          asked:'你已经问过' + from + '了',
+          agreed:from + '说可以借给你',
+          borrowed:from ? from + '借给你一支' + noun + '了' : '你借到了一支' + noun,
+          missing:'你还没借到' + noun,
+          declined:'你不想借别人的' + noun,
+          givenBack:'借来的那支' + noun + '已经还给' + from + '了'
+        }[spare.kind];
+        const own = last.status === 'returned' ? '。你自己的那支拿回来了' :
+          last.status === 'waiting' ? '。你自己的那支还没拿回来' : '';
+        return {line:event + own + '。',update:last};
+      }
+      const s = words.replace(/一只(?=把?$|吧?$|了|可是)/,'一支').replace(/一支把$/,'一支吧');
+      const giveBack = /^我把借来的那[支只]还给(老师|同桌|同学)了$/.exec(s);
+      if (giveBack) return say('嗯，借来的那支已经还给' + giveBack[1] + '了。','givenBack',giveBack[1]);
+      // The decoder sometimes hears 我那支 as 或那支. Only resolve it for
+      // the same pen after the child has mentioned borrowing a second one.
+      if (spare && (new RegExp('^(?:我的?|[我或]那[支只])' + noun + '还没拿回来$').test(s) || /^[他她]还是没还给我$/.test(s))) {
+        return {line:'你自己的那支' + noun + '还没拿回来。',update:{...last,status:'waiting'}};
+      }
+      if (last.status === 'returned') return null;
+      const idea = /^(?:那|要不)?我(?:想|可以|试试)?(?:先)?去?(?:问|找|向)?(老师|同桌|同学)?借一支(?:吧|吗)?$/.exec(s);
+      if (idea) return say('可以先问问' + (idea[1] || '身边的人') + '，看能不能借一支' + noun + '用。','plan',idea[1]);
+      const asked = /^我(?:已经)?问过(老师|同桌|同学)了$/.exec(s);
+      if (asked && spare) return say('嗯，你已经问过' + asked[1] + '了。','asked',asked[1]);
+      const agreed = /^(老师|同桌|同学)说可以借给我$/.exec(s);
+      if (agreed) return say(agreed[1] + '答应借给你了。','agreed',agreed[1]);
+      if (/^(?:我还没借到|(?:老师|同桌|同学)没借给我)$/.test(s)) return say('嗯，你还没借到' + noun + '。','missing');
+      if (/^我不想借别人的$/.test(s)) return say('好，那就先不借。','declined');
+      const lent = /^(老师|同桌|同学)借给我一支了$/.exec(s);
+      const borrowed = /^我(?:问|向|找)(老师|同桌|同学)借了一支(可是我自己的还没拿回来)?$/.exec(s);
+      if (borrowed) {
+        const ownMissing = Boolean(borrowed[2]);
+        return say('你问' + borrowed[1] + '借了支' + noun + '。' + (ownMissing ? '你自己的那支还没拿回来。' : ''),
+          'asked',borrowed[1],ownMissing ? {status:'waiting'} : {});
+      }
+      if (lent || (spare && /^我(?:已经)?借到了$/.test(s))) {
+        const from = lent?.[1] || '';
+        const line = from ? from + '借给你一支' + noun + '了。' : '你借到' + noun + '了。';
+        return say(line + '这支可以先用上了。','borrowed',from);
+      }
+      return null;
+    }
     // An agreement is not a handover. Keep the latest update on the spoken
     // exchange only, so a finished dispute no longer triggers rehearsal.
     function spokenReturnUpdate(s, prior, last) {
@@ -4863,6 +4916,8 @@ function reply(raw){
       const words = s.replace(/^(?:后来|可是|但是|不过|不对|刚才我说错了|其实)/,'').replace(/[呀啊呢啦]$/,'');
       const recall = /^(?:那)?(?:你还?记得)?后来(?:怎么了|发生了什么)[吗呀啊呢]?$/.test(s);
       if (recall && !last) return null;
+      const spare = spokenSparePen(words,last,recall);
+      if (spare) return spare;
       // A spoken feeling can follow the event without punctuation. Match a
       // first-person cue and require the part before it to be a complete event.
       const feeling = feelingTail.exec(words);
@@ -4897,6 +4952,7 @@ function reply(raw){
       } else return null;
       const emotion = recall ? last.emotion : feeling ? spokenFeeling(feeling[1],feeling[2]) : '';
       const update = {noun,status,emotion};
+      if (last?.spare && (status === 'waiting' || status === 'returned')) update.spare = last.spare;
       const fact = status === 'promised' ? '对方答应把' + noun + '还给你' :
         status === 'planned' ? '对方说会把' + noun + '还给你' :
         status === 'waiting' ? '你还没拿回' + noun : '你拿回了' + noun;

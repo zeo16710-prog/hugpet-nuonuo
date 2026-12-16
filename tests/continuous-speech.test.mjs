@@ -258,6 +258,56 @@ test('short spoken repairs replace the feeling but keep the active item and outc
   }
 });
 
+test('planning, asking and borrowing a spare pen never imply getting the original back',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  await d.send('他说明天还给我可我今天就要用');
+  await d.send('我要是拿不回来怎么办呀');
+  assert.match(await d.send('要不我先借一只把'),/借一支彩笔/);
+  assert.match(await d.send('后来怎么了'),/想先借/);
+  await d.send('我已经问过老师了');
+  assert.match(await d.send('后来怎么了'),/问过老师/);
+  await d.send('老师说可以借给我');
+  assert.match(await d.send('后来怎么了'),/说可以借/);
+  await d.send('可是我还没借到');
+  assert.match(await d.send('后来怎么了'),/还没借到/);
+  assert.match(await d.send('老师借给我一只了'),/老师借给你一支彩笔/);
+  assert.doesNotMatch(await d.send('后来怎么了'),/拿回来/);
+  await d.send('我那支彩笔还没拿回来呢');
+  assert.match(await d.send('后来怎么了'),/老师借给你.*自己的那支还没拿回来/);
+  await d.send('我把借来的那支还给老师了');
+  assert.match(await d.send('或那支彩笔还没拿回来呢'),/自己的那支彩笔还没拿回来/);
+  assert.match(await d.send('后来怎么了'),/还给老师.*自己的那支还没拿回来/);
+  await d.send('后来他把我的彩笔还给我了');
+  assert.match(await d.send('后来怎么了'),/还给老师.*自己的那支拿回来了/);
+  await d.send('换个话题我想听一个故事');
+  assert.doesNotMatch(await d.send('后来怎么了'),/借来|彩笔|老师/);
+});
+
+test('spoken spare-pen repairs are confined to relevant stationery and the current speaker',async()=>{
+  for(const noun of ['书包','水杯','小汽车','橡皮']){
+    const d=dialogue();
+    await d.send('他拿走了我的'+noun);
+    await d.send('可我今天就得用');
+    assert.doesNotMatch(await d.send('要不我先借一只把'),/借一支/);
+  }
+  for(const [speech,expected] of [
+    ['那我试试问同桌借一只',/问问同桌/],
+    ['老师没借给我',/还没借到/],
+    ['我不想借别人的',/先不借/],
+    ['我问老师借了一只可是我自己的还没拿回来',/问老师借.*自己的那支还没拿回来/]
+  ]){
+    const d=dialogue();
+    await d.send('他拿走了我的铅笔');
+    await d.send('我现在就要用');
+    assert.match(await d.send(speech),expected,speech);
+  }
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  await d.send('我下午上美术课要用');
+  assert.doesNotMatch(await d.send('他说要不我先借一支吧'),/问问身边的人/);
+});
+
 test('a peer’s return date and the child’s use time remain separate in either order',async()=>{
   for(const turns of [
     ['他说明天还给我','可我今天就得用'],
