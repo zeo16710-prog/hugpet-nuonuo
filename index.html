@@ -4224,14 +4224,29 @@ function reply(raw){
         state.nextStep = '';
       }
     }
-    function wantsPause(message) {
-      // Only a whole utterance can be a control. A quote, a plan for later
-      // or “我不想说对不起” is still part of the child's story.
+    function pauseCommand(message) {
       const s = String(message || '').replace(/[，,。！？.!?～~…\s]/g, '')
         .replace(/^(?:诺诺|我们|我|今天|现在|暂时|就|先|真的|有点|还是|已经|这次){0,8}/,'')
         .replace(/(?:了)?(?:吧|啦|啊|好不好|好吗|可以吗)?$/,'');
       return /^(?:不(?:太)?想(?:再|继续)?(?:说|聊|讲)(?:话|这个|这件事|下去)?|不(?:说|讲|聊)|(?:别|不要)(?:再)?问(?:我)?|暂?停一下|歇一会儿?|想安静一会儿?)$/.test(s) ||
         /^(?:(?:说|讲|聊)?到这(?:里|儿)?|(?:说|讲|聊)完|(?:下次|改天|以后)再(?:说|讲|聊))$/.test(s);
+    }
+    function wantsPause(message) {
+      if (pauseCommand(message)) return true;
+      // A child can finish a story and ask to stop in the same breath.
+      // Keep reported speech, hypothetical examples and plans in the story.
+      const text = String(message || '').trim().replace(/[。！!～~…]+$/,'');
+      const reported = /(?:说|说过|说了句|说的是|问|问我|告诉|告诉[我他她你]们?|对[他她你我]们?|以为|觉得|认为|让|不是|如果|要是|假如|等到|明天|下次|以后|[“「『"：:])(?:今天|现在)?$/;
+      const parts = text.split(/[，,。！!；;\s]+/);
+      if (parts.length > 1) {
+        const last = parts.pop();
+        const before = parts.join('').replace(/诺诺$/,'');
+        if (!before || reported.test(before)) return false;
+        if (/^(?:我|诺诺|今天|先|现在|就|别再问|不要再问|不想|不说了|不聊了)/.test(last) && pauseCommand(last)) return true;
+      }
+      // Without a spoken separator require a first-person ending, not just “不说了”.
+      const ending = /我(?:现在|还是|暂时|真的)?不太?想(?:再|继续)?(?:说|讲|聊)(?:话|这个|这件事|下去)?(?:了|啦)(?:吧|啊)?$/.exec(text);
+      return Boolean(ending && !reported.test(text.slice(0,ending.index)));
     }
     function wantsNewTopic(message) {
       const s = String(message || '').replace(/[，,。！？.!?～~…\s]/g, '');

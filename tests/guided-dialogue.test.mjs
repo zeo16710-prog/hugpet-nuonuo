@@ -816,6 +816,33 @@ test('spoken endings work at every step without swallowing a story, a boundary o
   assert.equal(calls.length,0);
 });
 
+test('a child can end the same turn as a disclosure without forwarding it or continuing practice', async () => {
+  let calls=0;
+  const chat=dialog({fetch:async()=>{calls++;throw Error('unexpected')}});
+  for (const stage of ['chat','event','detail','hope','next']) {
+    chat.state.stage=stage;
+    for (const line of [
+      '他们不带我玩，我不想说了。','同学拿了我的彩笔我不想再讲了',
+      '我把同学的积木碰倒了，先到这里吧','他们给我起外号，我不喜欢，别再问我了',
+      '我有点累了，诺诺，今天就聊到这儿吧','我刚刚有点委屈，我现在不想继续聊了'
+    ]) {
+      if (stage==='chat') await chat.send('同学拿走了我的橡皮');
+      assert.match(await chat.send(line),/停在这里/,line);
+      assert.equal(chat.state.practice,null);
+      assert.equal(chat.state.cloudHistory.length,0);
+    }
+  }
+  assert.equal(calls,0);
+  assert.match(await chat.send('同学堵住我了，别再问我了'),/老师|大人/);
+  for (const line of [
+    '他跟我说，别再问我了','我想对他说，先到这里吧','她说我不想说了',
+    '老师问我不想说了吗','同学告诉我不想再讲了','我不想说了，但我想听个故事',
+    '他们以为我不想说了','同学说今天我不想聊了','她觉得我不想讲了',
+    '他们不带我玩，我不想说对不起','要是我不想说了','我打算明天我不想讲了',
+    '他们说“我不想说了”','我想告诉他，别再问我了','他拿了我不想说了的那张纸'
+  ]) assert.equal(chat.wantsPause(line),false,line);
+});
+
 test('ending a casual conversation keeps the old topic out of the next model request', async () => {
   const calls = [];
   const chat = dialog({fetch: async (_, options) => {
