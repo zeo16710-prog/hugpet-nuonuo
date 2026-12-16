@@ -6208,7 +6208,7 @@ function reply(raw){
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
-            callModule = await import('./speech/call.mjs?v=5');
+            callModule = await import('./speech/call.mjs?v=6');
             if (document.hidden || !input.isConnected) return;
             callButton.textContent = '开麦聊天';
             callButton.dataset.confirm = 'yes';

@@ -81,7 +81,7 @@ export function startCall({onStatus, onWords, onStop, onMiss}) {
       resumed.catch(()=>{});
       onStatus('正在准备本机听写，首次约 38 MB…');
       limit(180000,'听写模型还没准备好，请检查网络后重试。');
-      worker=new Worker(new URL('./recognizer.mjs?v=4',import.meta.url),{type:'module'});
+      worker=new Worker(new URL('./recognizer.mjs?v=5',import.meta.url),{type:'module'});
       worker.onerror=()=>stop('本机听写暂时不可用，可以用单句语音。');
       worker.onmessage=async ({data})=>{
         if (closed) return;

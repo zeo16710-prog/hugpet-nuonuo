@@ -16,11 +16,29 @@ export function vocabulary(text) {
   return pieces;
 }
 
-// A split byte-BPE character can be lost at a chunk boundary. Re-evaluate
-// the same samples once with a different frame origin. Never guess the word
-// from a dictionary or discard any already legible part of the utterance.
+// Sometimes a competing token lands between the first and last UTF-8
+// bytes of one Han character. Only accept the retry if it supplies that
+// one character, both surviving bytes agree and both neighbors are intact.
+function confirmsSplit(first,second,bytes) {
+  const match=/^([^�]+)�([\u4e00-\u9fff])�([^�]+)$/.exec(first);
+  if (!match || !bytes) return false;
+  const [,left,middle,right]=match;
+  if (!second.endsWith(right) || second.length!==left.length+1+right.length) return false;
+  const replacement=second[left.length];
+  if (!/^[\u4e00-\u9fff]$/.test(replacement) ||
+      /[不没别无未非莫否勿要想停我你他她它谁零一二三四五六七八九十两]/.test(middle+replacement)) return false;
+  const encoder=new TextEncoder();
+  const pos=encoder.encode(left).length;
+  const word=encoder.encode(replacement);
+  return bytes.length===pos+5+encoder.encode(right).length &&
+    bytes[pos]===word[0] && bytes[pos+4]===word[2] &&
+    encoder.encode(middle).every((b,i)=>bytes[pos+1+i]===b);
+}
+
+// Re-evaluate damaged text only once with a different frame origin.
 export async function decodeTurn(pcm,infer) {
-  const first=await infer(pcm);
+  let bytes;
+  const first=await infer(pcm,raw=>{bytes=raw;});
   if (!first.includes('�')) return first;
   const intact=first.split(/�+/);
   const start=pcm.findIndex(x=>Math.abs(x)>.015);
@@ -29,12 +47,14 @@ export async function decodeTurn(pcm,infer) {
   // Shift by half a block for endings. Give a split erhua syllable
   // before a continuation another 100 ms of lead-in on that same retry.
   // Keep the existing limit on trimming the gate's half-second pre-roll.
-  const lead=/一(?:会�.|��)/.test(first) ? 6720 : first.endsWith('�') ? 5120 : 2440;
+  const split=bytes && /^[^�]+�[\u4e00-\u9fff]�[^�]+$/.test(first);
+  const lead=split || /一(?:会�.|��)/.test(first) ? 6720 : first.endsWith('�') ? 5120 : 2440;
   const shift=Math.max(-8000,lead-start);
   const aligned=new Float32Array(pcm.length+shift);
   aligned.set(pcm.subarray(Math.max(0,-shift)),Math.max(0,shift));
   const second=await infer(aligned);
   if (second.includes('�') || !second.startsWith(intact[0])) return '';
+  if (split && confirmsSplit(first,second,bytes)) return second;
   let cursor=intact[0].length;
   for (const part of intact.slice(1)) {
     const at=part ? second.indexOf(part,cursor+1) : second.length;
@@ -49,7 +69,7 @@ export async function createDecoder(model,text) {
   const session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
   const pieces=vocabulary(text);
   return (samples,rate)=>decodeTurn(downsample(samples,rate),infer);
-  async function infer(pcm) {
+  async function infer(pcm,onDamage) {
     const logMel=features(pcm);
     const feeds={};
     for(const {name,type,shape} of session.inputMetadata.slice(1)){
@@ -74,6 +94,9 @@ export async function createDecoder(model,text) {
         previous=best;
       }
     }
-    return new TextDecoder().decode(new Uint8Array(bytes)).trim();
+    const raw=new Uint8Array(bytes);
+    const decoded=new TextDecoder().decode(raw).trim();
+    if (decoded.includes('�')) onDamage?.(raw);
+    return decoded;
   };
 }

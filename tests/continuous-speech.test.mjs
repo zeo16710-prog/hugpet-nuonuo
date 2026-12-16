@@ -682,6 +682,36 @@ test('a damaged byte sequence gets one local retry, never deleting clear words',
   }
 });
 
+test('a split Han token needs both original byte edges, unchanged context and an independent decode',async()=>{
+  const pcm=new Float32Array(16000);
+  pcm[2419]=.1;
+  async function retry(replacement, {wrongByte=false,middle='其',raw=true}={}) {
+    const left='我学会', right='自行车了';
+    const enc=s=>[...new TextEncoder().encode(s)];
+    const [head,,tail]=enc('骑');
+    const bytes=Uint8Array.of(...enc(left),head,...enc(middle),wrongByte?tail+1:tail,...enc(right));
+    const transcript=new TextDecoder().decode(bytes);
+    const starts=[];
+    const result=await decodeTurn(pcm,async(samples,capture)=>{
+      starts.push(samples.findIndex(x=>x>.015));
+      if (samples!==pcm) return replacement;
+      if(raw) capture(bytes);
+      return transcript;
+    });
+    assert.equal(starts.length,2);
+    if(raw) assert.equal(starts[1],6720);
+    return result;
+  }
+  const ok='我学会骑自行车了';
+  assert.equal(await retry(ok),ok);
+  for(const changed of ['我没学会骑自行车了','我学会骑自行车','我学会开自行车了','我学会骑骑自行车了','我学会�自行车了']) {
+    assert.equal(await retry(changed),'');
+  }
+  for(const options of [{wrongByte:true},{middle:'不'},{middle:'没'},{middle:'别'},{middle:'她'},{raw:false}]) {
+    assert.equal(await retry(ok,options),'');
+  }
+});
+
 test('a split syllable before a refusal cannot drop the negative or change the ending',async()=>{
   const pcm=new Float32Array(32000);
   pcm[2600]=.2;
