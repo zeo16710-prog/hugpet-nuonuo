@@ -13,7 +13,7 @@ function book(data = new Map(), env = {}) {
   };
   const window = env.window || { addEventListener() {} };
   runInNewContext(code.replace('return { mount, identity, clear,',
-    'return { replayList, toggle, stars, diary, timeline, suggestion, device, changeMemory, clear,'), {window, localStorage, ...env});
+    'return { replayList, toggle, stars, diary, timeline, suggestion, device, changeMemory, watchDialogueMemories, clear,'), {window, localStorage, ...env});
   return window.hugpetBook;
 }
 const t = new Date(2026,11,31,23,59,59).getTime();
@@ -73,6 +73,28 @@ test('a different previous summary never inherits keep consent, including a conc
   assert.match(f.notice.textContent,/重新确认/);
   assert.equal(f.selected(),false);
   assert.deepEqual(f.writes,[]);
+});
+
+test('the open memory list follows another tab and stops listening when closed',()=>{
+  const data=new Map([[memoryKey,JSON.stringify([{id:'a',summary:'纸风筝'}])]]);
+  const events=new EventTarget();
+  const b=book(data,{window:events});
+  const updates=[];
+  const stop=b.watchDialogueMemories(()=>updates.push(b.dialogueMemories().map(x=>x.deviceOnly).join(',')));
+  const storage=key=>events.dispatchEvent(Object.assign(new Event('storage'),{key}));
+  storage('hugpet.overview.v4');
+  events.dispatchEvent(new Event('pageshow'));
+  assert.deepEqual(updates,[]);
+  data.set(memoryKey,JSON.stringify([{id:'a',summary:'纸风筝',deviceOnly:true}]));
+  storage(memoryKey);
+  data.delete(memoryKey);
+  storage(null);
+  events.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
+  assert.deepEqual(updates,['true','','']);
+  stop();
+  storage(memoryKey);
+  events.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
+  assert.equal(updates.length,3);
 });
 
 test('restricting or forgetting a memory leaves the footprint summary unmodified',()=>{

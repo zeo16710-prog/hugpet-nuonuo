@@ -6624,6 +6624,18 @@ window.hugpetBook = (() => {
   function dialogueMemories() {
     return memoryRows(read(DIALOGUE_KEY, [])).map(row=>row.item);
   }
+  function watchDialogueMemories(refresh) {
+    const changed = event => {
+      if (event.key === DIALOGUE_KEY || event.key === null) refresh();
+    };
+    const restored = event => { if (event.persisted) refresh(); };
+    window.addEventListener('storage',changed);
+    window.addEventListener('pageshow',restored);
+    return () => {
+      window.removeEventListener('storage',changed);
+      window.removeEventListener('pageshow',restored);
+    };
+  }
   function changeMemory(expected, index, action) {
     if (!Number.isInteger(index) || !expected[index] || !['private','forget'].includes(action)) return 'invalid';
     const current = read(DIALOGUE_KEY, null);
@@ -7050,7 +7062,12 @@ window.hugpetBook = (() => {
         }
       }
       renderMemories();
+      // Drop expanded text and pending confirmations when another tab changes access.
+      const stopWatching = watchDialogueMemories(() => {
+        if (sheet.open) renderMemories('对话记忆已更新，请重新查看。',0);
+      });
       sheet.onclose = () => {
+        stopWatching();
         sheet.remove();
         if(!source.isConnected)return;
         const count=dialogueMemories().length;
