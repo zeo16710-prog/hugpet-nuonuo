@@ -16,12 +16,37 @@ export function vocabulary(text) {
   return pieces;
 }
 
+// A split byte-BPE character can be lost at a chunk boundary. Re-evaluate
+// the same samples once with a different frame origin. Never guess the word
+// from a dictionary or discard any already legible part of the utterance.
+export async function decodeTurn(pcm,infer) {
+  const first=await infer(pcm);
+  if (!first.includes('�')) return first;
+  const intact=first.split(/�+/);
+  const start=pcm.findIndex(x=>Math.abs(x)>.015);
+  if (start<0 || intact.join('').length<2) return '';
+  // Allow about 150 ms of lead-in. Never remove more than the gate's
+  // half-second pre-roll, even if the first syllable was very quiet.
+  const shift=Math.max(-8000,2440-start);
+  const aligned=new Float32Array(pcm.length+shift);
+  aligned.set(pcm.subarray(Math.max(0,-shift)),Math.max(0,shift));
+  const second=await infer(aligned);
+  if (second.includes('�') || !second.startsWith(intact[0])) return '';
+  let cursor=intact[0].length;
+  for (const part of intact.slice(1)) {
+    const at=part ? second.indexOf(part,cursor+1) : second.length;
+    if (at<=cursor || at>cursor+3) return '';
+    cursor=at+part.length;
+  }
+  return cursor===second.length ? second : '';
+}
+
 export async function createDecoder(model,text) {
   ort.env.wasm.numThreads=1;
   const session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
   const pieces=vocabulary(text);
-  return async (samples, rate)=>{
-    const pcm=downsample(samples,rate);
+  return (samples,rate)=>decodeTurn(downsample(samples,rate),infer);
+  async function infer(pcm) {
     const logMel=features(pcm);
     const feeds={};
     for(const {name,type,shape} of session.inputMetadata.slice(1)){

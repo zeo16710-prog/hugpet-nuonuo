@@ -4068,7 +4068,7 @@ function reply(raw){
       if (localAI.ready) return Promise.resolve(localAI.profile === profile);
       if (localAI.loading && localAI.initPromise) return localAI.initPromise;
       if (!localAI.worker) {
-        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-4', { type: 'module' });
+        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-5', { type: 'module' });
         localAI.worker = worker;
         worker.onmessage = event => {
           if (worker !== localAI.worker) return;
@@ -4125,7 +4125,8 @@ function reply(raw){
         });
         try {
           const memory = localMemories();
-          localAI.worker.postMessage({ type: 'chat', id, message, history: modelHistory(8, memory), memory, profile: localAI.profile || savedLocalProfile(), stage: state.stage, spoken: state.source === 'voice' });
+          const drawingFacts = state.stage === 'chat' && state.voiceLocal ? voiceReferences.get(state.cloudHistory.at(-1)) : undefined;
+          localAI.worker.postMessage({ type: 'chat', id, message, history: modelHistory(8, memory), memory, profile: localAI.profile || savedLocalProfile(), stage: state.stage, spoken: state.source === 'voice', drawingFacts });
         } catch { localAI.worker.onerror(); }
       });
     }
@@ -4947,6 +4948,7 @@ function reply(raw){
     // A model can paraphrase saved notes. Recheck their permissions before reusing
     // its reply, without adding any source metadata to the messages themselves.
     const replySources = new WeakMap();
+    const voiceReferences = new WeakMap();
     function localMemories() {
       return state.stage === 'chat' ? [] : state.longMemory.slice(-4);
     }
@@ -4961,10 +4963,11 @@ function reply(raw){
       if (state.stage === 'chat') message = startNewIncident(message);
       const thread = state.cloudHistory;
       const isCurrent = () => flow.isConnected && state.cloudHistory === thread;
-      function finish(reply, note, sources) {
+      function finish(reply, note, sources, facts) {
         if (!isCurrent()) return '';
         state.cloudReply = reply;
         const answer = { role: 'assistant', content: reply };
+        if (facts) voiceReferences.set(answer, facts);
         if (sources?.length) replySources.set(answer, sources);
         state.cloudHistory.push({ role: 'user', content: message }, answer);
         state.cloudHistory = state.cloudHistory.slice(-8);
@@ -5000,6 +5003,11 @@ function reply(raw){
         const command = words.replace(/[？?～~…]/g,'').replace(/^(?:嗯+|那个)?(?:诺诺)?/,'');
         if (spokenControl(message) === 'hold') {
           return finish('嗯，我听着。', '可以接着说。');
+        }
+        const drawing = state.voiceLocal && state.drawingTurn?.(message, voiceReferences.get(thread.at(-1)));
+        if (drawing) {
+          state.practice = null;
+          return finish(drawing.reply, '诺诺听到了。', null, drawing.facts);
         }
         if (/^你(?:能|可以)?听(?:得)?(?:见|到|清)(?:我|我说话)(?:吗|嘛)?$/.test(command)) {
           return finish('听得见呀，我在这儿。', '诺诺听到了。');
@@ -5560,7 +5568,7 @@ function reply(raw){
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
-            callModule = await import('./speech/call.mjs');
+            callModule = await import('./speech/call.mjs?v=2');
             if (document.hidden || !input.isConnected) return;
             callButton.textContent = '开麦聊天';
             callButton.dataset.confirm = 'yes';
@@ -5587,8 +5595,17 @@ function reply(raw){
         }
         call.stop = callModule.startCall({
           onStatus: signal,
+          async onMiss() {
+            if (!valid()) return false;
+            const prompt = '刚才那句没听清，能再说一遍吗？';
+            signal(prompt);
+            const spoken = await new Promise(resolve => speakListeningLine(prompt, resolve));
+            if (!spoken) throw Error('speech_failed');
+            return valid();
+          },
           async onWords(text) {
             if (!valid()) return false;
+            state.drawingTurn = callModule.drawingTurn;
             state.voiceLocal = true;
             mode.textContent = '本次聊天在本机回复 · 不存入足迹';
             const command = spokenControl(text);

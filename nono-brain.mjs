@@ -17,7 +17,53 @@ const stageGuidance = new Map([
   ['next', '这是孩子自己选的小行动。回应这一步，不再加任务或追问。'],
 ]);
 
-export function buildMessages({ message, history = [], memory = [], profile = 'lite', stage, spoken = false }) {
+// Keep a small, explicit reference for short spoken follow-ups. Only confirmed
+// common nouns and colours can be passed to the local generation model.
+const subjects = '小猫咪|小猫|猫咪|小狗|小兔子|小兔|小鸟|小鱼|小熊|小羊|小马|小猪|小鸭子|小恐龙|蝴蝶|大象|长颈鹿|猫|狗|兔子';
+const colours = '天蓝|深蓝|浅蓝|粉红|淡紫|红|黄|蓝|紫|绿|黑|白|橙|粉|棕|灰|金|彩';
+const drawing = new RegExp('^(?:我是说|我说的是|其实|不是不是|不对)?(?:今天|刚才|昨天)?(?:我|我们)?(?:今天|还|又|刚才|昨天)?(画|换)(?:了|的是|的是一幅)?(?:一只|一条|一头|一个|只|条|头|个)?(?:(' + colours + ')色的?)?(' + subjects + ')(?:不是(?:' + subjects + '))?$');
+const shade = new RegExp('^(?:我还?|然后我?|后来我?|还|又)?(?:给[它他她]|把[它他她])?(?:涂|图|画|涂成|涂上|涂的是|用)(?:成|了)?(' + colours + ')色$');
+const correction = new RegExp('^(?:不对|我说的是|其实)?不是(' + colours + ')色是(' + colours + ')色$');
+export function drawingTurn(text, previous) {
+  const s=text.replace(/[，,。！!？?～~…\s]/g,'').replace(/^(?:嗯+(?=.)|那个)?(?:诺诺)?/,'').replace(/[啊呀呢啦]$/,'')
+    .replace(/^或是说(?=画|换)/,'我是说');
+  const match=drawing.exec(s);
+  const say=(reply,facts)=>({reply,facts});
+  if (match) {
+    const [,verb,colour,subject]=match;
+    if (verb==='换') {
+      if (previous?.candidate===subject) return say('我还没分清，你是在说画画吗？',{candidate:subject});
+      return say('我没听准，你说的是画了'+subject+'吗？',{candidate:subject});
+    }
+    const detail=colour ? colour+'色的'+subject : subject;
+    const corrected=previous?.candidate || /^(?:我是说|我说的是|不对|不是不是)/.test(s);
+    return say(corrected ? '这次听清了，你画的是'+detail+'。' :
+      '你画了'+detail+'呀。它在干什么呢？',{subject,colour});
+  }
+  if (previous?.candidate && /^(?:对|是|嗯|对呀|是的|对的|没错|我说的是画画)$/.test(s)) {
+    return say('哦，原来你画的是'+previous.candidate+'。',{subject:previous.candidate});
+  }
+  const paint=shade.exec(s);
+  if (!previous?.subject && !(previous?.candidate && paint && s.includes('涂'))) return null;
+  const subject=previous.subject || previous.candidate;
+  const colour=previous.colour;
+  const fix=correction.exec(s);
+  if (paint || (fix && fix[1]===colour)) {
+    const next=paint?.[1] || fix[2];
+    return say(fix ? '嗯，是'+next+'色的'+subject+'。' :
+      next===colour ? '嗯，'+subject+'是'+next+'色的。' : '原来你给'+subject+'涂了'+next+'色呀。',{subject,colour:next});
+  }
+  const question=s.replace(/^(?:那)?(?:你)?(?:还)?(?:记不记得|记得|知道)?(?:刚才)?/,'').replace(/吗$/,'');
+  if (/^我画的?是?(?:什么|啥)(?:动物)?$|^我画了(?:什么|啥)$/.test(question)) {
+    return say('你画的是'+(colour ? colour+'色的' : '')+subject+'。',previous);
+  }
+  if (/^(?:他|她|它|我涂的|我画的|我画的[它他她])(?:是|涂了|涂的)?什么颜色(?:的)?$/.test(question)) {
+    return say(colour ? subject+'是'+colour+'色的。' : '我记得你画了'+subject+'，颜色我还不确定。',previous);
+  }
+  return null;
+}
+
+export function buildMessages({ message, history = [], memory = [], profile = 'lite', stage, spoken = false, drawingFacts }) {
   const current = String(message || '').trim().slice(0, 180);
   if (!current) throw new Error('empty_message');
   const turns = (Array.isArray(history) ? history : [])
@@ -32,7 +78,12 @@ export function buildMessages({ message, history = [], memory = [], profile = 'l
   const guidance = stageGuidance.get(stage);
   const instruction = guidance ? '\n' + guidance + '留意“不喜欢”等否定说法。孩子改口时以新的说法为准。' : '';
   const voice = spoken ? '\n这是语音聊天，孩子说的话可能没有标点。用一两句能直接念出来的短句，不用列表、括号和表情符号。孩子说“他”“那个”“后来呢”时接住上句话。听不准时只确认一个词，不猜名字或细节。改口时保留否定词。孩子没说完就等，不抢着总结。' : '';
-  return [{ role: 'system', content: SYSTEM_PROMPT + instruction + voice + context }, ...turns, { role: 'user', content: current }];
+  let reference='';
+  if (spoken && stage==='chat' && subjects.split('|').includes(drawingFacts?.subject)) {
+    const colour=colours.split('|').includes(drawingFacts.colour) ? drawingFacts.colour+'色的' : '';
+    reference='\n孩子刚才画了'+colour+drawingFacts.subject+'。只在接着说这幅画时参考。孩子说的新内容优先，不要把没说过的细节当作已知。';
+  }
+  return [{ role: 'system', content: SYSTEM_PROMPT + instruction + voice + reference + context }, ...turns, { role: 'user', content: current }];
 }
 
 export function cleanReply(result) {

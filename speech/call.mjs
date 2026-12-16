@@ -1,3 +1,4 @@
+export { drawingTurn } from '../nono-brain.mjs?v=5';
 // A turn is bounded even when continuous background noise keeps the gate open.
 export function segmenter(rate) {
   const blocks = [];
@@ -31,9 +32,10 @@ export function segmenter(rate) {
 }
 
 // The recognizer stays warm between turns. No microphone samples leave this device.
-export function startCall({onStatus, onWords, onStop}) {
+export function startCall({onStatus, onWords, onStop, onMiss}) {
   const Audio=window.AudioContext || window.webkitAudioContext;
   let stream,context,processor,worker,source,collect,deadline,pause,closed=false;
+  let retrying=false;
   function stop(reason='连续对话已停止。') {
     if (closed) return;
     closed=true;
@@ -79,7 +81,7 @@ export function startCall({onStatus, onWords, onStop}) {
       resumed.catch(()=>{});
       onStatus('正在准备本机听写，首次约 38 MB…');
       limit(180000,'听写模型还没准备好，请检查网络后重试。');
-      worker=new Worker(new URL('./recognizer.mjs',import.meta.url),{type:'module'});
+      worker=new Worker(new URL('./recognizer.mjs?v=2',import.meta.url),{type:'module'});
       worker.onerror=()=>stop('本机听写暂时不可用，可以用单句语音。');
       worker.onmessage=async ({data})=>{
         if (closed) return;
@@ -107,10 +109,11 @@ export function startCall({onStatus, onWords, onStop}) {
           } catch { stop('没能开启麦克风，请检查浏览器权限。'); }
           return;
         }
-        if (!data.text) return stop('这次没听清，点连续对话再试。');
         limit(60000,'对话已暂停，可以重听刚才的回应。');
         try {
-          const next=await onWords(data.text);
+          if (!data.text && (retrying || !onMiss)) return stop('这次没听清，点连续对话再试。');
+          retrying=!data.text;
+          const next=retrying ? await onMiss() : await onWords(data.text);
           if (closed) return;
           if (!next) return stop('');
           // Let the speaker tail die out before opening the input again.

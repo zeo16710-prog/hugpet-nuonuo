@@ -5,13 +5,14 @@ import {runInNewContext} from 'node:vm';
 import {createHash} from 'node:crypto';
 import {segmenter} from '../speech/call.mjs';
 import {features, downsample} from '../speech/features.mjs';
-import {buildMessages} from '../nono-brain.mjs';
+import {buildMessages,drawingTurn} from '../nono-brain.mjs';
+import {decodeTurn} from '../speech/engine.mjs';
 
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const code=html.slice(html.indexOf('function safeModelReply('),html.indexOf('function renderIntro('))
   +html.slice(html.indexOf('function rewindDialogue('),html.indexOf('function showVoiceKeyboard('));
 function dialogue(){
-  const state={stage:'chat',voiceLocal:true,source:'voice',cloudHistory:[]};
+  const state={stage:'chat',voiceLocal:true,source:'voice',cloudHistory:[],drawingTurn};
   const env={state,flow:{isConnected:true},localAIEnabled:()=>false};
   return runInNewContext(code+'({state,send:text=>askCloud(text,{}),spokenControl,wantsPause})',env);
 }
@@ -66,4 +67,54 @@ test('44.1 and 48 kHz produce 100 finite filterbank frames per second',()=>{
 test('published recognizer is the verified int8 model',()=>{
   const data=readFileSync(new URL('../speech/model.int8.onnx',import.meta.url));
   assert.equal(createHash('sha256').update(data).digest('hex'),'68c9c943840f7d9cf3e8a4970ba50f404feb5277f611fa82b7e72267786fa84a');
+});
+
+test('a damaged byte sequence gets one local retry, never deleting clear words',async()=>{
+  const pcm=new Float32Array(12000);
+  pcm[5100]=.2;
+  for (const [first,second,wanted] of [
+    ['我给他��了蓝色','我给他涂了蓝色','我给他涂了蓝色'],
+    ['我不想�了','我想说了',''],
+    ['我不想�了','我不想�了',''],
+    ['�不想说了','不想说了',''],
+    ['我不想聊了','不应重试','我不想聊了']
+  ]){
+    let count=0;
+    assert.equal(await decodeTurn(pcm,async()=>count++ ? second : first),wanted);
+    assert.equal(count,first.includes('�')?2:1);
+  }
+});
+
+test('spoken drawing references track a colour correction and end at a topic switch',async()=>{
+  const d=dialogue();
+  assert.match(await d.send('我今天换了一只小猫'),/没听准/);
+  assert.match(await d.send('我是说画了一只小猫'),/画的是小猫/);
+  assert.match(await d.send('或是说画了一只小猫'),/画的是小猫/);
+  assert.match(await d.send('我给他涂了蓝色'),/小猫.*蓝色/);
+  assert.match(await d.send('你还记得我画的是什么吗'),/蓝色的小猫/);
+  await d.send('不是蓝色是黄色');
+  assert.match(await d.send('你还记得他是什么颜色吗'),/黄色/);
+  await d.send('换个话题我想听一个故事');
+  assert.doesNotMatch(await d.send('你还记得他是什么颜色吗'),/黄色|小猫/);
+});
+
+test('never assert an unconfirmed drawing, guessed colour or quoted speech',()=>{
+  const pending=drawingTurn('我今天换了一只小狗').facts;
+  assert.equal(drawingTurn('你还记得我画的是什么吗',pending),null);
+  assert.equal(drawingTurn('他说我画了一只小狗'),null);
+  assert.equal(drawingTurn('我没画小狗'),null);
+  const d=drawingTurn('嗯',pending).facts;
+  const again=drawingTurn('我是说换了一只小狗',d);
+  assert.match(again.reply,/吗/);
+  assert.equal(again.facts.subject,undefined);
+  assert.equal(drawingTurn('我给它涂了蓝色',again.facts).facts.subject,'小狗');
+  assert.match(drawingTurn('它是什么颜色',d).reply,/不确定/);
+  assert.equal(drawingTurn('我不喜欢蓝色',d),null);
+});
+
+test('local speech generation sees only bounded drawing facts, never an arbitrary transcript',()=>{
+  const opts={spoken:true,stage:'chat',message:'它在睡觉',drawingFacts:{subject:'小猫',colour:'黄'}};
+  assert.match(buildMessages(opts)[0].content,/黄色的小猫/);
+  assert.doesNotMatch(buildMessages({...opts,stage:'event'})[0].content,/黄色的小猫/);
+  assert.doesNotMatch(buildMessages({...opts,drawingFacts:{subject:'测试注入'}})[0].content,/测试注入/);
 });
