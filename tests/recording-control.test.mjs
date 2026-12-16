@@ -43,6 +43,7 @@ function fixture(options = {}) {
   const env = {
     input, status, state: {}, flow: { isConnected: true,
       querySelector: selector => selector === '.listening-status' ? status : button },
+    peerSupportLine: () => '', wantsPause: () => false,
     window: { MediaRecorder, SpeechRecognition: options.Recognition }, MediaRecorder,
     navigator: { userAgent: options.Recognition ? 'Android Chrome' : 'iPhone', mediaDevices },
     sessionStorage: new Map(),
@@ -50,7 +51,7 @@ function fixture(options = {}) {
     Blob, FormData, AbortController, setTimeout, clearTimeout,
     async fetch() {
       requests++;
-      return { ok: true, json: async () => ({ text: options.empty ? '' : '合成文字' }) };
+      return { ok: true, json: async () => ({ text: options.empty ? '' : options.words ?? '合成文字' }) };
     },
     receive: line => sent.push(line),
   };
@@ -139,6 +140,39 @@ test('editing an interrupted phrase makes it a protected draft on the next recog
   f.instances[2].result(0, ['同学借了我的笔', true]);
   assert.equal(f.input.value, '同学借了我的笔');
   assert.deepEqual(f.sent, []);
+});
+
+test('long transcripts keep the ending for review instead of sending only the first 160 units', async () => {
+  for (const words of ['画'.repeat(160),'画'.repeat(159)+'🌻和小兔']) {
+    const speech=nativeSpeech();
+    speech.instances[0].result(0,[words,true]);
+    const recording=fixture({words});
+    await recording.start();
+    recording.tap();
+    await recording.recorders[0].finished;
+    for (const f of [speech,recording]) {
+      assert.equal(f.input.value,words);
+      if (words.length===160) assert.deepEqual(f.sent,[words]);
+      else {
+        assert.equal(f.button.disabled,false);
+        assert.deepEqual(f.sent,[]);
+        assert.equal(f.field.hidden,false);
+        assert.match(f.status.textContent,/还没发送/);
+      }
+    }
+  }
+});
+
+test('an incomplete long transcript remains editable and a shorter retry can replace it', () => {
+  const words='蓝'.repeat(160)+'色的围巾';
+  const f=nativeSpeech();
+  f.instances[0].result(0,[words,false]);
+  f.instances[0].onend();
+  assert.equal(f.input.value,words);
+  assert.deepEqual(f.sent,[]);
+  f.tap();
+  f.instances[1].result(0,['蓝色的围巾',true]);
+  assert.deepEqual(f.sent,['蓝色的围巾']);
 });
 
 test('combined input over the limit keeps the original draft without sending a cut sentence', () => {

@@ -5022,20 +5022,35 @@ function reply(raw){
       const previous = voiceDrafts.get(input);
       return previous?.shown === input.value ? previous.typed : input.value.trim();
     }
+    // A transcript may exceed the textarea's typing limit. Never send a prefix
+    // that could lose the child's last words or split a character in two.
+    function reviewLongInput(input, status, words, keepTyped = false) {
+      if (words.length <= 160) return false;
+      const support = peerSupportLine(words);
+      const retry = keepTyped ? '合起来太长了，原来的字还在。这次说的话没有加进去，也没发送。'
+        : '这段话有点长，还没发送。可以改短一点，或挑一句再说。';
+      const message = support || (wantsPause(words)
+        ? '好，先停在这里。这段话没有发送。'
+        : retry);
+      showVoiceKeyboard(input, status, message, false);
+      return true;
+    }
     function reviewMixedInput(input, status, words) {
       const typed = typedDraft(input);
       if (!typed) {
+        if (reviewLongInput(input, status, words)) {
+          input.value = words;
+          voiceDrafts.set(input, { shown: words, typed: '' });
+          return true;
+        }
         voiceDrafts.delete(input);
         return false;
       }
       const shown = words.startsWith(typed) ? words : typed + ' ' + words;
-      if (shown.length > 160) {
-        showVoiceKeyboard(input, status, '合起来太长了，原来的字还在。这次说的话没有加进去，也没发送。');
-      } else {
-        input.value = shown;
-        voiceDrafts.set(input, { shown, typed });
-        showVoiceKeyboard(input, status, '还没发送。先看看下面的字，再点发送吧。');
-      }
+      if (reviewLongInput(input, status, shown, true)) return true;
+      input.value = shown;
+      voiceDrafts.set(input, { shown, typed });
+      showVoiceKeyboard(input, status, '还没发送。先看看下面的字，再点发送吧。');
       return true;
     }
     function transcriptionEndpoint() {
@@ -5080,7 +5095,7 @@ function reply(raw){
             throw error;
           }
           const data = await response.json();
-          const words = typeof data?.text === 'string' ? data.text.trim().slice(0, 160) : '';
+          const words = typeof data?.text === 'string' ? data.text.trim() : '';
           if (!words) throw Object.assign(new Error('empty_transcription'), { retryable: false });
           return words;
         } catch (error) {
@@ -5225,6 +5240,7 @@ function reply(raw){
         if (partial && !input.value.trim()) {
           input.value = partial;
           voiceDrafts.set(input, { shown: partial, typed: '' });
+          if (reviewLongInput(input, status, partial)) return;
           message = '只听到一部分，还没发送。请检查文字后再发送。';
         }
         showVoiceKeyboard(input, status, message, focus);
@@ -5240,7 +5256,7 @@ function reply(raw){
         if (!current()) return;
         // resultIndex is the first changed segment. Earlier final segments still belong to this utterance.
         const parts = Array.from(event.results);
-        const words = parts.map(part => part[0]?.transcript || '').join('').trim().slice(0, 160);
+        const words = parts.map(part => part[0]?.transcript || '').join('').trim();
         if (!words) return;
         if (!parts.every(part => part.isFinal)) {
           partial = words;
@@ -5401,7 +5417,8 @@ function reply(raw){
       }
       async function advance(value) {
         if (pending || !input.isConnected) return;
-        const text = value.trim().slice(0, 160);
+        const text = value.trim();
+        if (reviewLongInput(input, status, text)) return;
         if (!text) { status.textContent = '可以打几个字，或者点上面的话筒。'; return; }
         handleVoicePageHide();
         window.speechSynthesis?.cancel();
@@ -5571,7 +5588,8 @@ function reply(raw){
       }
       const advance = async value => {
         if (!input.isConnected || input.disabled) return;
-        const answer = value.trim().slice(0,160);
+        const answer = value.trim();
+        if (reviewLongInput(input, status, answer)) return;
         if (!answer) {
           status.textContent = '先写几个字，或者点下面的按钮跳过。';
           input.focus();
