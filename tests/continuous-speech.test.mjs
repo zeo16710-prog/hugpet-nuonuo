@@ -45,6 +45,66 @@ test('a spoken pause can follow a fragment, but quotes and ending requests take 
   }
 });
 
+test('spoken item corrections remember the affirmed noun through the request to practise',async()=>{
+  for(const [words,item] of [
+    ['不对不对我说的是橡皮不是彩笔','橡皮'],
+    ['我说反了是水杯不是彩笔','水杯'],
+    ['你听错了我说的是铅笔合','铅笔盒'],
+    ['他拿走的是我的尺子','尺子'],
+    ['不是彩笔是我的橡皮擦','橡皮擦']
+  ]){
+    const d=dialogue();
+    await d.send('他拿走了我的彩笔');
+    assert.ok((await d.send(words)).includes(item),words);
+    assert.equal(d.state.practice.noun,item);
+    assert.ok((await d.send('我想把它拿回来')).includes(item));
+    assert.ok((await d.send('我该怎么跟他说呀')).includes(item+'还给我'));
+  }
+});
+
+test('after a repeated spoken denial, let the child supply the correction',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  await d.send('我想把它拿回来');
+  const retry=await d.send('不是不是你听错了');
+  assert.match(retry,/听错/);
+  assert.doesNotMatch(retry,/彩笔|拿回/);
+  assert.equal(d.state.practice.need,'');
+  assert.match(await d.send('我说的是我的橡皮'),/橡皮/);
+  assert.match(await d.send('我想把它拿回来'),/橡皮/);
+  assert.match(await d.send('我该怎么跟他说呀'),/橡皮还给我/);
+});
+
+test('spoken repair cannot invent a dispute or treat reported words as a correction',async()=>{
+  for(const words of ['他说我说的是橡皮','妈妈说我说的是橡皮','我说的不是橡皮','你听错了我说的是铅笔合适吗']){
+    const d=dialogue();
+    await d.send('他拿走了我的彩笔');
+    assert.doesNotMatch(await d.send(words),/是橡皮|是铅笔盒/);
+  }
+  const empty=dialogue();
+  await empty.send('不是不是你听错了');
+  await empty.send('我说的是我的橡皮');
+  assert.notEqual(empty.state.practice?.kind,'belongings');
+});
+
+test('the two on-device model prompts receive the spoken correction but no unspoken fragment',async()=>{
+  const d=dialogue();
+  const half=d.collectSpokenWords('你先听我说完他拿走了');
+  await d.send(d.collectSpokenWords('我的彩笔',half.pending).text);
+  await d.send('不对不对我说的是橡皮不是彩笔');
+  await d.send('我想把它拿回来');
+  for(const profile of ['lite','enhanced']){
+    const messages=buildMessages({spoken:true,stage:'chat',profile,history:d.state.cloudHistory,message:'你还记得吗'});
+    assert.match(messages[0].content,/改口/);
+    assert.doesNotMatch(JSON.stringify(messages),/你先听我说完/);
+    assert.match(messages.at(-2).content,/橡皮/);
+    assert.doesNotMatch(messages.at(-2).content,/彩笔/);
+  }
+  await d.send('换个话题我想听一个故事');
+  const next=buildMessages({spoken:true,stage:'chat',history:d.state.cloudHistory,message:'后来呢'});
+  assert.doesNotMatch(JSON.stringify(next),/橡皮|彩笔/);
+});
+
 test('a request to finish before an incomplete clause keeps the microphone turn open',async()=>{
   const d=dialogue();
   for (const phrase of ['你先听我说完，他拿走了。','我还没说完他拿走了','诺诺先听我说完他拿走了']){

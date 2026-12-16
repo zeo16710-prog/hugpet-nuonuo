@@ -4690,6 +4690,14 @@ function reply(raw){
       const s = String(value || '').replace(/[，,。！!？?、\s]/g, '');
       const name = '彩色铅笔|彩笔|铅笔盒|文具盒|铅笔|橡皮擦|橡皮|玩具车|小汽车|玩具|积木|贴纸|画笔|水彩笔|书包|绘本|书|本子|东西|笔袋|钢笔|水杯|尺子|笔(?!记|友)';
       if (correction) {
+        if (state.stage === 'chat' && state.voiceLocal && state.source === 'voice') {
+          // Accept a spoken restart only inside an existing belongings conversation.
+          // In “我说的是橡皮，不是彩笔”, the final noun is the rejected one.
+          const direct = s.replace(/^(?:诺诺)?(?:不对|不是){0,2}(?:你听错了?|我说反了|我说错了)?(?:啦|呀|啊)?/,'');
+          const item = new RegExp('^(?:我是说|我说的是|或是说|是|他拿走的是|她拿走的是)(?:我的)?(' + name + '|铅笔合)(?:不是(?:我的)?(?:' + name + '))?(?:啦|呀|啊)?$').exec(direct);
+          if (item) return item[1] === '铅笔合' ? '铅笔盒' : item[1];
+          if (/^(?:他|她|同学|老师|妈妈|爸爸)(?:说|问|以为|觉得)/.test(s)) return '';
+        }
         const first = state.source === 'voice' && new RegExp('^(?:我是说|我说的是|或是说|是)?(' + name + ')不是(?:' + name + ')$').exec(s);
         return first?.[1] || new RegExp('(?:不是.{1,8}是|说错了是|我说的是|其实是)(?:我的)?(' + name + ')(?:啦|呀|啊)?$').exec(s)?.[1] || '';
       }
@@ -4720,7 +4728,11 @@ function reply(raw){
       if (/打你|打他|打她|揍你|揍他|揍她|打回去|抢回来|抢回去/.test(s) && !/不要打|不想打|不会打|不打|不抢/.test(s)) {
         return turn('先停一停，别动手。可以离开一会儿，请老师陪你把事情说清楚。');
       }
-      if (corrected) return turn('嗯，是' + noun + '。谢谢你告诉我，我刚才听岔了。',step === 'listen' ? 'listen' : 'clarify','');
+      if (corrected) {
+        const heardAgain = chat && state.voiceLocal && state.source === 'voice' && step === 'listen';
+        return turn(heardAgain ? '这次听清了，是' + noun + '。' : '嗯，是' + noun + '。谢谢你告诉我，我刚才听岔了。',
+          step === 'listen' ? 'listen' : 'clarify','');
+      }
       if (previous && /不是[他她]拿的|[他她]没(?:有)?拿|我弄错了|是我放错了/.test(s)) return turn('好，刚才那一点我听错了。谢谢你重新讲给我听。');
       const focus = s.split(/而是|其实是|我在意的是|我想说的是|主要是|我是想/).at(-1);
       const decline = /不想借|不愿意借|不想给[他她]用|不想让[他她]用/.test(focus);
@@ -4859,10 +4871,12 @@ function reply(raw){
       const listen = (line, context = prior) => ({
         line, next: chat ? {...(context || {kind:'listening'}),step:'listen'} : null
       });
-      if (/^(?:不对|不是|等等)?(?:我?不是这个意思|不是这样的|你(?:好像)?(?:听错了?|没听懂|理解错了?|弄错了?))(?:呀|啊|啦)?$/.test(s)) {
+      const repeated = chat && state.voiceLocal && state.source === 'voice' &&
+        /^(?:不是|不对){2,3}你(?:听错了?|没听懂|理解错了?|弄错了?)(?:呀|啊|啦)?$/.test(s);
+      if (repeated || /^(?:不对|不是|等等)?(?:我?不是这个意思|不是这样的|你(?:好像)?(?:听错了?|没听懂|理解错了?|弄错了?))(?:呀|啊|啦)?$/.test(s)) {
         // Keep the item, not a request the child may have just rejected.
         const context = prior?.kind === 'belongings' ? {...prior,need:''} : prior;
-        return listen('嗯，刚才我没听明白。你慢慢说，我先不猜了。', context);
+        return listen(repeated ? '嗯，我听错了。哪儿不对？我再听听。' : '嗯，刚才我没听明白。你慢慢说，我先不猜了。', context);
       }
       if (chat && keepsTopic(message)) return listen('好，先不换话题。你接着说，我听着。');
       const preference = listeningPreference(s);
