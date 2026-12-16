@@ -386,6 +386,41 @@ test('a damaged byte sequence gets one local retry, never deleting clear words',
   }
 });
 
+test('a split syllable before a refusal cannot drop the negative or change the ending',async()=>{
+  const pcm=new Float32Array(32000);
+  pcm[2600]=.2;
+  const recovered='我想自己想一会而你先别问我';
+  assert.equal(await decodeTurn(pcm,async samples=>samples===pcm ? '我想自己想一��你先别问我' : recovered),recovered);
+  assert.equal(await decodeTurn(pcm,async samples=>samples===pcm ? '我想自己想一�尔再告诉你' : '我想自己想一会而再告诉你'),'');
+  const first='我想自己想一会�不想说了';
+  for(const second of ['我想自己想一会而不想说了','我想自己想一会儿想说了','我想自己想一会儿不想说了呀','我想自己想一会不想说了']){
+    const starts=[];
+    const result=await decodeTurn(pcm,async samples=>{
+      starts.push(samples.findIndex(x=>x>.015));
+      return starts.length===1 ? first : second;
+    });
+    assert.deepEqual(starts,[2600,6720]);
+    assert.equal(result,second==='我想自己想一会而不想说了' ? second : '');
+  }
+});
+
+test('stop after thinking time is immediate, but a promise to continue is not a stop',async()=>{
+  const d=dialogue();
+  const collect=d.collectSpokenWords;
+  for(const phrase of ['我想自己想一会儿，不想说了','我想自己想一会而你先别问我',
+    '我先自己想一会耳，关掉麦克风','让我再想一会我不想聊了','我想自己想一会不想说了']){
+    const end=collect(phrase,'他拿走了');
+    assert.equal(end.pending,undefined);
+    assert.ok(d.wantsPause(end.text),phrase);
+    assert.doesNotMatch(end.text,/拿走/);
+  }
+  for(const phrase of ['他说我想自己想一会儿不想说了','我想自己想一会儿你不想说了',
+    '我想自己想一会儿我不是不想说了','我想自己想一会儿再告诉你','我想自己想一会而且还想跟你说']){
+    assert.equal(d.wantsPause(collect(phrase).text),false,phrase);
+  }
+  assert.match(await d.send(collect('我想自己想一会而再告诉你').text),/慢慢想/);
+});
+
 test('a broken ending gets one shifted retry, keeping every already recognized syllable',async()=>{
   const pcm=new Float32Array(16000);
   pcm[2495]=.25;
