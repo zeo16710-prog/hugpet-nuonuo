@@ -14,8 +14,38 @@ const code=html.slice(html.indexOf('function safeModelReply('),html.indexOf('fun
 function dialogue(){
   const state={stage:'chat',voiceLocal:true,source:'voice',cloudHistory:[],drawingTurn};
   const env={state,flow:{isConnected:true},localAIEnabled:()=>false};
-  return runInNewContext(code+'({state,send:text=>askCloud(text,{}),spokenControl,wantsPause})',env);
+  return runInNewContext(code+'({state,send:text=>askCloud(text,{}),spokenControl,wantsPause,collectSpokenWords})',env);
 }
+test('speech fragments form a single turn, even after another request to wait',async()=>{
+  const d=dialogue();
+  const first=d.collectSpokenWords('他拿走了，我还没说完。');
+  assert.equal(first.text,undefined);
+  const wait=d.collectSpokenWords('我还没说完等一下',first.pending);
+  assert.equal(wait.pending,'他拿走了');
+  assert.equal(wait.text,undefined);
+  assert.equal(d.state.cloudHistory.length,0);
+  const complete=d.collectSpokenWords('我的彩笔',wait.pending);
+  assert.equal(complete.text,'他拿走了我的彩笔');
+  assert.equal(complete.pending,undefined);
+  assert.match(await d.send(complete.text),/彩笔/);
+  assert.equal(d.state.cloudHistory.length,2);
+  assert.equal(d.collectSpokenWords('他拿走了我的彩笔',wait.pending).text,complete.text);
+});
+
+test('speech controls and urgent disclosures cannot pull an unfinished thought into the reply',()=>{
+  const {collectSpokenWords:collect}=dialogue();
+  const partial='我的同桌拿走了';
+  for(const command of ['我还没说完但是我不想说了','好了不聊了','换个话题','换个话题给我讲个故事','有人打我我还没说完']){
+    const next=collect(command,partial);
+    assert.equal(next.text,command);
+    assert.equal(next.pending,undefined);
+  }
+  assert.equal(collect('再说一遍',partial).pending,partial);
+  assert.equal(collect('我还没讲完呢',partial).pending,partial);
+  assert.equal(collect('他说我还没说完').text,'他说我还没说完');
+  assert.equal(collect('她说“我还没说完”').text,'她说“我还没说完”');
+  assert.equal(collect('话'.repeat(150)+'我还没说完',partial.repeat(2)).pending,undefined);
+});
 test('spoken controls respect quotations and negatives',()=>{
   const {spokenControl,wantsPause}=dialogue();
   for(const s of ['好了不聊了','我不太想聊天了','诺诺我们先聊到这吧','关掉麦克风','先不说了']) assert.ok(wantsPause(s),s);

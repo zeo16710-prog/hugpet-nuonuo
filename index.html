@@ -4271,6 +4271,25 @@ function reply(raw){
       const s = String(message || '').replace(/[，,。！？.!?～~…\s]/g, '');
       return /^(?:诺诺)?(?:现在)?(?:我们|我想)?(?:先?(?:别|不)(?:说|聊|讲)这个了)?(?:换(?:一?个|个新)话题|(?:说|聊)点别的|重新聊|换个话题聊聊)(?:吧|啦|好吗|好不好)?$/.test(s);
     }
+    // Keep an unfinished thought only inside this microphone session. The
+    // control phrase itself never goes to a model or into conversation history.
+    function collectSpokenWords(text, pending = '') {
+      const command = spokenControl(text);
+      if (command === 'stop' || wantsPause(text) || wantsNewTopic(text) ||
+          nextTopicText(text) || peerSupportLine(text)) return {text};
+      if (command === 'repeat' || command === 'slow') return {text, pending, repeat:command};
+      if (command === 'hold') return {pending};
+      const wait = /(?:等一下|等等|等会儿)?(?:我还没(?:有)?(?:说|讲)完|你?先听我说完|等我说完|让我说完|你先别说话|别打断我)(?:呢|啊|呀)?(?:等一下|等等|等会儿)?[，,。！!？?～~…\s]*$/.exec(text);
+      const before = wait && text.slice(0,wait.index).replace(/[，,。！!\s]+$/,'');
+      const quoted = before && /(?:说|说了句|说过|告诉我|问我?|以为|觉得|认为|例如|如果|假如|要是|[“「『"：:])$/.test(before);
+      const hold = wait && !quoted;
+      const part = hold ? before : text;
+      const combined = part.startsWith(pending) ? part : pending+part;
+      if (hold && combined.length<=160 && !peerSupportLine(combined) && !wantsPause(combined)) {
+        return {pending:combined};
+      }
+      return {text:combined};
+    }
     function keepsTopic(message) {
       const s = message.replace(/[，,。！？.!?～~…\s]/g, '').replace(/^诺诺/,'');
       return /^(?:我|我们)?先?(?:不想|不|别|不要)换(?:一?个)?话题(?:了|吧|啦)?$/.test(s) ||
@@ -5650,15 +5669,16 @@ function reply(raw){
             if (!valid()) return false;
             state.drawingTurn = callModule.drawingTurn;
             state.voiceLocal = true;
+            state.source = 'voice';
             mode.textContent = '本次聊天在本机回复 · 不存入足迹';
-            const command = spokenControl(text);
-            if (command === 'hold') return true;
-            const repeat = command === 'repeat' || command === 'slow';
-            const line = repeat ? lastLine : await advance(text, call);
+            const turn = collectSpokenWords(text, call.unfinished);
+            call.unfinished = turn.pending;
+            if (!turn.text) return true;
+            const line = turn.repeat ? lastLine : await advance(turn.text, call);
             if (!line || !valid()) return false;
-            const end = state.supportOpen || wantsPause(text);
+            const end = state.supportOpen || wantsPause(turn.text);
             signal(end ? '说完这句就结束。' : '诺诺说完，会接着听。');
-            const spoken = await new Promise(resolve => speakListeningLine(line, resolve, command === 'slow'));
+            const spoken = await new Promise(resolve => speakListeningLine(line, resolve, turn.repeat === 'slow'));
             if (!valid()) return false;
             if (!spoken) throw Error('speech_failed');
             if (end) status.textContent = '连续对话已停止。';
@@ -5666,6 +5686,7 @@ function reply(raw){
           },
           onStop(reason) {
             if (activeCall !== call) return;
+            call.unfinished = undefined;
             activeCall = null;
             interruptTurn();
             window.speechSynthesis.cancel();
