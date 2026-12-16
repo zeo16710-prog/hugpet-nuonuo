@@ -4459,8 +4459,20 @@ function reply(raw){
       if (/是我不好吗|是我的错吗|不喜欢我吗|我做错了吗/.test(s)) return turn('单凭这一次，还不知道对方怎么想。你不用急着怪自己。','listen');
       return null;
     }
+    // Exclude only the action being denied: a child may go on to report
+    // a different incident in the same sentence.
+    function withoutDeniedTeasing(s) {
+      return s.replace(/(?:没(?:有)?(?:再|在)?|不再|不是在?)(?:嘲笑我|取笑我|笑话我|笑我|拿我开玩笑|给我(?:起|取|叫)了?(?:一?个)?(?:很?难听的?)?(?:外号|绰号)|(?:叫|喊)我的?(?:外号|绰号)|用(?:外号|绰号)叫我)/g,' ');
+    }
+    function teasingCorrection(s) {
+      const rest = withoutDeniedTeasing(s);
+      if (rest === s || !/^(?:其实|原来|后来|现在|刚才|今天|昨天|这次|我听错了)*(?:[他她]们?|大家|同学们?|同桌|朋友)?(?:已经|真的|其实|都|也|后来|现在)* (?:了|啊|呀|啦|的|是我听错了|我听错了)*$/.test(rest)) return '';
+      if (/听错了/.test(s)) return '嗯，我听到了。谢谢你把这点说清楚。';
+      // Preserve who and when, without turning “同桌没这样叫我” into “没人这样叫我”.
+      return '嗯，我听到了。你说' + s.replace(/我/g,'你').replace(/[呀啊啦]$/,'') + '。';
+    }
     function teasingTopic(s) {
-      if (/没(?:有)?(?:再)?(?:给我|拿我|嘲笑我|取笑我|笑话我)|不再(?:给我|拿我|嘲笑我|取笑我)|不是在笑我/.test(s)) return '';
+      s = withoutDeniedTeasing(s);
       if (/给我(?:起|取|叫)(?:了)?(?:一?个)?(?:很?难听的?)?(?:外号|绰号)|(?:叫|喊)我(?:的)?(?:外号|绰号)|用(?:外号|绰号)叫我/.test(s)) return 'nickname';
       return /嘲笑我|取笑我|笑话我|拿我.{0,6}开玩笑|(?:大家|同学|他们|她们|全班|每天|天天|老是|总是|经常)都?在?笑我/.test(s) ? 'tease' : '';
     }
@@ -4477,6 +4489,8 @@ function reply(raw){
     function teasingTurn(s, listenOnly = false) {
       const prior = teasingContext();
       const fresh = teasingTopic(s);
+      const correction = !fresh && teasingCorrection(s);
+      if (correction) return {line:correction,next:null};
       const topic = fresh || prior?.topic;
       if (!topic) return null;
       if (prior && !fresh && (playConcern(s) || repairTopic(s) || disputeItem(s))) return null;
@@ -4830,7 +4844,9 @@ function reply(raw){
       if (declinesHug(focus)) return '好，我们不抱。我就在旁边陪你。';
       if (matches(/(?:不想|不要|别)(?:你|给我)?(?:出主意|想办法|给建议)|只想让你听|听我说就好/)) return '好，我先听你说，今天不急着想办法。';
       if (matches(/想(?:要|来个)?抱抱|抱抱我|抱我一下/)) return '好呀，给你一个软软的抱抱。我们可以就这样待一会儿。';
-      if (matches(/笑话我|嘲笑我|取笑我|他们笑我|大家都笑我|给我起外号/)) return '被人拿来开玩笑，心里可能很不舒服。你不用跟着他们笑。';
+      const correction = teasingCorrection(focus.replace(/[，,。！？!?\s]/g,''));
+      if (correction) return correction;
+      if (/笑话我|嘲笑我|取笑我|他们笑我|大家都笑我|给我起外号/.test(withoutDeniedTeasing(focus))) return '被人拿来开玩笑，心里可能很不舒服。你不用跟着他们笑。';
       if (matches(/和好(?:了|啦)|不再吵了|又一起玩了/) && !matches(/没和好|还没|想和好|希望|如果/)) return '你们和好啦，听到这个结尾我也很开心。';
       if (matches(/不带我玩|不跟我玩|不理我|没人(?:和|跟|陪)我玩|被落下/)) return '想一起玩，却没能加入，那一刻可能有点孤单。我在这儿陪你。';
       if (matches(/没考好|考砸了|考得不好|没及格|没考及格/)) return '这次没考到想要的成绩，心里可能有点失落。可以先缓一缓。';

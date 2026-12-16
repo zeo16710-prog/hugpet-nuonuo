@@ -484,6 +484,36 @@ test('guided teasing support distinguishes listening, planning, ongoing harm and
   }
 });
 
+test('a correction or an end to name-calling does not get echoed as ongoing teasing', async () => {
+  for (const stage of ['chat','event','detail']) {
+    let calls=0;
+    const chat=dialog({fetch:async()=>{calls++;throw Error('unexpected')}});
+    Object.assign(chat.state,{stage,happened:'同学给我起了外号'});
+    for (const line of ['他们没有嘲笑我','同桌没有给我起外号','他们没笑话我，是我听错了','他们不是在笑我','他们已经不再取笑我了','后来他们没再给我起外号了']) {
+      if (stage==='chat') await chat.send('他们给我起了外号，我不喜欢');
+      const reply=await chat.send(line);
+      assert.doesNotMatch(reply,/不舒服|练一句|叫我的名字|你不喜欢|跟着他们笑|找信任|？/,line);
+      assert.match(reply,/听到|听见|停下|没有|没再|不是在/,line);
+      if (line.startsWith('同桌')) assert.match(reply,/同桌没有给你起外号/);
+      if (line.startsWith('后来')) assert.match(reply,/后来他们没再给你起外号/);
+      assert.equal(chat.state.practice,null);
+      assert.doesNotMatch(chat.localCompanionReply(line),/跟着他们笑|被人拿来/,line);
+    }
+    assert.equal(calls,0);
+  }
+});
+
+test('denying one incident does not erase a different concern or a request for help', async () => {
+  const chat=dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  assert.match(await chat.send('他们没取笑我，但他们还是给我起外号，我不喜欢'),/不喜欢别人这样叫/);
+  assert.match(await chat.send('教我说'),/叫我的名字/);
+  assert.match(await chat.send('他们没给我起外号，但他们每天都嘲笑我'),/老师|大人/);
+  assert.match(await chat.send('他们没有嘲笑我，是我不小心把同桌的积木碰倒了'),/积木/);
+  assert.match(await chat.send('他们说他们没有嘲笑我，可他们又天天笑我'),/老师|大人/);
+  assert.match(await chat.send('他们没嘲笑我，但他们堵住我了'),/老师|大人/);
+});
+
 test('joining a game is optional, a refusal does not lead to pressure to ask again', async () => {
   for (const deviceOnly of [true, false]) {
     let calls = 0;
