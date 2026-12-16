@@ -5250,6 +5250,17 @@ function reply(raw){
           return finish('嗯，我听着。', '可以接着说。');
         }
         const priorFacts = voiceReferences.get(thread.at(-1));
+        if (state.voiceLocal && state.practice?.kind === 'belongings' && !state.practice.uncertain) {
+          const {noun,step} = state.practice;
+          const follow = command.replace(/^(?:可是|但是|那)?/,'').replace(/[呀啊呢]$/,'');
+          if (/^我(?:现在|暂时|还是)?不想再?(?:跟|和|去找)[他她]再?说(?:话|这件事)?了?$/.test(follow)) {
+            state.practice = {...state.practice,step:'listen'};
+            return finish('好，你不用再去跟对方说。想接着讲，我听着。', '诺诺听到了。');
+          }
+          if (step === 'help' && /^(?:我(?:现在|接下来)?|(?:现在|接下来)我?)?(?:该|要)?怎么办$/.test(follow)) {
+            return finish('可以先找老师说：“老师，我想说说' + noun + '的事。您能帮我一下吗？”', '诺诺听到了。');
+          }
+        }
         const handover = state.voiceLocal && spokenReturnUpdate(command, state.practice, priorFacts?.itemUpdate);
         if (handover) {
           if (handover.update?.status === 'returned') state.practice = null;

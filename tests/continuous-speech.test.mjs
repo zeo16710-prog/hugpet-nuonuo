@@ -185,6 +185,19 @@ test('recall answers the corrected item and the wish without advancing practice'
   assert.doesNotMatch(await d.send('那你还记得他拿走了什么吗'),/铅笔盒|彩笔/);
 });
 
+test('after a peer refuses, asking what to do stays with help and respects declining contact',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  await d.send('我想把它拿回来');
+  assert.match(await d.send('他就是不肯还给我'),/老师/);
+  assert.match(await d.send('那现在怎么办呀'),/老师.*彩笔/);
+  assert.equal(d.wantsPause('我不想再跟他说了'),false);
+  assert.match(await d.send('我不想再跟他说了'),/不用再.*听着/);
+  assert.equal(d.state.practice.step,'listen');
+  assert.match(await d.send('你还记得我想要什么吗'),/彩笔拿回来/);
+  assert.doesNotMatch(await d.send('他说我不想再跟他说了'),/不用再去/);
+});
+
 test('spoken promises, pending returns and handovers are different events',async()=>{
   const d=dialogue();
   await d.send('他拿走了我的彩笔');
