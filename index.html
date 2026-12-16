@@ -5472,21 +5472,26 @@ function reply(raw){
         pending.remove();
         setPending(null);
       }
-      function restart() {
+      function restart(call = null) {
         interruptTurn();
         state.supportOpen = false;
         state.practice = null;
-        handleVoicePageHide();
-        state.voiceLocal = false;
-        mode.textContent = normalMode;
+        // A spoken topic switch clears the old exchange, not the active
+        // microphone session. The call owns speech playback and rearming.
+        if (!call) {
+          handleVoicePageHide();
+          state.voiceLocal = false;
+          mode.textContent = normalMode;
+        }
         input.value = state.chatText = state.cloudReply = '';
         resetVoiceButton();
         voiceDrafts.delete(input);
         state.cloudHistory = [];
         status.textContent = '';
         log.replaceChildren();
-        lastLine = '好呀，刚才的话就聊到这儿。我们换个话题。';
+        lastLine = call ? '好呀，我们聊点别的。' : '好呀，刚才的话就聊到这儿。我们换个话题。';
         bubble('assistant', lastLine);
+        if (call) return lastLine;
         starters();
         if (readAloud) speakListeningLine(lastLine);
       }
@@ -5500,7 +5505,7 @@ function reply(raw){
         window.speechSynthesis?.cancel();
         input.value = state.chatText = '';
         voiceDrafts.delete(input);
-        if (wantsNewTopic(text)) return restart();
+        if (wantsNewTopic(text)) return restart(call);
         if (nextTopicText(text)) log.replaceChildren();
         log.querySelector('.casual-portrait')?.remove();
         log.querySelector('.casual-starters')?.remove();
@@ -5530,7 +5535,7 @@ function reply(raw){
       }
       find('.listening-back').onclick = leaveChat;
       find('.listening-close').onclick = close;
-      topic.onclick = restart;
+      topic.onclick = () => restart();
       correct.onclick = () => {
         if (!pending) return;
         const text = pending.textContent;

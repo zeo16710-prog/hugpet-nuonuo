@@ -25,6 +25,36 @@ test('spoken controls respect quotations and negatives',()=>{
   assert.equal(spokenControl('等一下我还没讲完呢'),'hold');
   assert.equal(spokenControl('不要再说一遍'),'');
 });
+test('a spoken topic reset keeps the call local and lets the voice loop speak exactly once', async()=>{
+  const start=html.indexOf('function restart(',html.indexOf('function renderCasualChat('));
+  const end=html.indexOf('function interruptForTyping()',start);
+  assert.ok(start>0 && end>start);
+  for(const call of [{},null]){
+    const state={voiceLocal:true,practice:{kind:'belongings'},cloudHistory:[{content:'旧话题'}],cloudReply:'旧回答'};
+    const log=['旧话题'],speech=[];
+    let stops=0;
+    const env={state, input:{isConnected:true},pending:null, status:{}, mode:{textContent:'本机'},normalMode:'普通',
+      interruptTurn(){},handleVoicePageHide(){stops++;},resetVoiceButton(){},voiceDrafts:new WeakMap(),
+      log:{replaceChildren(){log.length=0;}},bubble(role,line){log.push(line);},starters(){},
+      readAloud:true,speakListeningLine(line){speech.push(line);},window:{speechSynthesis:{cancel(){}}},
+      reviewLongInput:()=>false};
+    const run=runInNewContext('let lastLine="旧回答";'+html.slice(html.indexOf('function wantsNewTopic('),html.indexOf('function keepsTopic('))
+      +html.slice(start,end)+'(call=>call ? advance("诺诺我们换个话题吧",call) : restart())',env);
+    const reply=await run(call);
+    assert.equal(state.practice,null);
+    assert.equal(state.cloudHistory.length,0);
+    assert.equal(state.cloudReply,'');
+    assert.equal(log.length,1);
+    assert.equal(state.voiceLocal,Boolean(call));
+    assert.equal(stops,call?0:1);
+    assert.equal(env.mode.textContent,call?'本机':'普通');
+    if(call){
+      assert.equal(reply,log[0]);
+      assert.match(reply,/聊点别的/);
+      assert.equal(speech.length,0);
+    }else assert.deepEqual(speech,log);
+  }
+});
 test('spoken corrections keep the new object across turns without cloud access',async()=>{
   const d=dialogue();
   assert.match(await d.send('他拿走了我的铅笔'),/铅笔/);
