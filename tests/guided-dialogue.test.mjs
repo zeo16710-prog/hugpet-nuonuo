@@ -129,7 +129,110 @@ test('a child can correct the point of a disagreement and rehearse in their own 
   assert.match(lines[4], /由你决定/);
   assert.ok(lines.every(line => (line.match(/[？?]/g) || []).length <= 1));
   assert.equal(requests, 0);
+  assert.equal(chat.state.practice.step,'said');
+  await chat.send('我不想说了');
   assert.equal(chat.state.practice, null);
+});
+
+test('after rehearsing, a refusal keeps the object and a child can ask for a note instead', async () => {
+  for (const deviceOnly of [false,true]) {
+    let calls=0;
+    const chat=dialog({fetch:async()=>{calls++;throw Error('unexpected');}});
+    Object.assign(chat.state,{stage:'chat',deviceOnly});
+    await chat.send('同桌拿了我的橡皮');
+    await chat.send('我想拿回来');
+    await chat.send('好');
+    await chat.send('请把橡皮还给我');
+    const refused=await chat.send('可他还是不还');
+    assert.match(refused,/老师.*橡皮/);
+    assert.doesNotMatch(refused,/再问一次|抢回来/);
+    assert.match(await chat.send('我不敢跟老师说'),/写/);
+    const note=await chat.send('那怎么写呀');
+    assert.match(note,/橡皮.*帮/);
+    assert.doesNotMatch(note,/抢了|故意|欺负/);
+    assert.equal(calls,0);
+    await chat.send('他已经还给我了');
+    assert.equal(chat.state.practice,null);
+  }
+});
+
+test('the child can finish first and practise with Nono without a promise to accompany them in person', async () => {
+  const chat=dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  await chat.send('同桌拿了我的彩笔');
+  await chat.send('我想拿回来');
+  assert.match(await chat.send('我还没说完'), /听/);
+  assert.match(await chat.send('你能陪我练练吗'), /彩笔还给我/);
+  assert.match(await chat.send('我不敢说'), /写/);
+  assert.match(await chat.send('你能陪我去找老师吗'), /不能陪你去/);
+  assert.match(await chat.send('那怎么写'), /老师.*彩笔/);
+  assert.match(await chat.send('能陪我一起说吗'), /在这里.*老师.*彩笔/);
+  assert.match(await chat.send('老师，我想说说彩笔的事'), /听懂/);
+  assert.match(await chat.send('我不想说了'), /停在这里/);
+});
+
+test('an unsuccessful attempt means different things in play, repair, property and teasing', async () => {
+  for (const [story,help,want] of [
+    ['他们不带我玩','教我说',/伙伴|自己玩/],
+    ['明明轮到我了','教我说',/老师.*顺序/],
+    ['我把同桌的积木碰倒了','我想道歉',/时间|等一等/],
+    ['同学拿走了我的彩笔，我想拿回来','教我说',/彩笔.*老师|老师.*彩笔/],
+    ['同学给我起外号，我不喜欢','教我说',/老师|大人/]
+  ]) {
+    let calls=0;
+    const chat=dialog({fetch:async()=>{calls++;throw Error('unexpected');}});
+    chat.state.stage='chat';
+    await chat.send(story);
+    await chat.send(help);
+    const line=await chat.send('我已经试过了，可是没有用');
+    assert.match(line,want,story);
+    assert.doesNotMatch(line,/再说一次|再问一次|再道歉|原谅你|一起练|？/);
+    assert.equal(calls,0);
+  }
+});
+
+test('declining practice does not end the conversation or imply a refusal by the other child', async () => {
+  for (const [story,help] of [['他们不带我玩','教我说'],['他们给我起外号','教我说'],['同学拿走了我的尺子','我想拿回来'],['我把同桌的积木碰倒了','我想道歉']]) {
+    const chat=dialog();
+    Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+    await chat.send(story);
+    await chat.send(help);
+    const line=await chat.send('我又不想练了');
+    assert.match(line,/先不练/);
+    assert.doesNotMatch(line,/拒绝|不让|？|试试/);
+    assert.match(await chat.send('我有点委屈'),/委屈/);
+    assert.match(await chat.send('我不想讲了'),/停在这里/);
+    assert.equal(chat.state.practice,null);
+  }
+});
+
+test('a failed request to stop teasing leads to real adult help, never a promise to contact someone', async () => {
+  const calls=[];
+  const chat=dialog({fetch:async(_,options)=>{calls.push(JSON.parse(options.body));throw Error('offline');}});
+  chat.state.stage='chat';
+  await chat.send('他们给我起了外号，我不喜欢');
+  await chat.send('好呀');
+  assert.match(await chat.send('我试过了，没用'),/老师|大人/);
+  assert.match(await chat.send('我不敢跟老师说'),/写/);
+  assert.match(await chat.send('你能帮我告诉老师吗'),/不能.*老师/);
+  assert.match(await chat.send('那怎么写'),/帮忙|帮帮我/);
+  assert.equal(calls.length,0);
+  await chat.send('你喜欢什么颜色');
+  assert.deepEqual(calls[0].history,[]);
+});
+
+test('attempt handling does not confuse guesses, unrelated events, or disclosures with a failed rehearsal', async () => {
+  const chat=dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  for (const text of ['我还没有试过','我试过了，真的有用','她说她试过了没用','我的笔试过了写不出来']) {
+    await chat.send('他们不让我玩');
+    await chat.send('教我说');
+    assert.doesNotMatch(await chat.send(text), /别的伙伴|已经试过|不用再问/,text);
+  }
+  await chat.send('他们不带我玩');
+  await chat.send('好呀');
+  assert.match(await chat.send('试了没用，他们说要打我'),/大人/);
+  assert.equal(chat.state.practice,null);
 });
 
 test('rehearsal stays optional and separates asking first, refusing and wanting an item back', async () => {
