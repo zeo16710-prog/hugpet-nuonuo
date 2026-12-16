@@ -883,6 +883,29 @@ test('spoken play follows the named activity without deciding how peers feel',as
   }
 });
 
+test('uncertainty and not asking to join do not imply rejection or require rehearsal',async()=>{
+  const d=dialogue();
+  await d.send('他们去玩了没叫我');
+  await d.send('大家在踢球');
+  assert.match(await d.send('我也不确定他们是不是故意的'),/说不准/);
+  assert.match(await d.send('他们也没说不带我一起玩'),/两回事/);
+  assert.match(await d.send('我还没敢问他们'),/没问过/);
+  assert.match(await d.send('我有点儿不好意思开口'),/不急/);
+  assert.match(await d.send('那我要怎么跟他们说'),/一起踢球/);
+});
+
+test('waiting for a game distinguishes a promised turn, no promise and actually getting a turn',async()=>{
+  const d=dialogue();
+  await d.send('他们出去玩了没叫上我');
+  assert.match(await d.send('我已经问了，他们说人数够了'),/够了/);
+  assert.doesNotMatch(await d.send('我等了好几局还是没轮到我'),/说好/);
+  assert.match(await d.send('他们说下一局带我玩'),/下一轮/);
+  assert.match(await d.send('我已经等了三局了也没有轮到我'),/说好.*三局/);
+  assert.match(await d.send('这次终于轮到我了'),/轮到你/);
+  assert.doesNotMatch(await d.send('我等了半天都没轮到我'),/说好/);
+  assert.doesNotMatch(await dialogue().send('我等了两轮还没轮到我'),/说好/);
+});
+
 test('spoken model prompt includes the story interruption guidance only for a conversation',()=>{
   const opts={spoken:true,stage:'chat',message:'然后呢然后呢',history:[{role:'assistant',content:'小兔在山上。'}]};
   assert.match(buildMessages(opts)[0].content,/只往下讲一小段/);

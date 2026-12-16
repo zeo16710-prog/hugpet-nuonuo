@@ -4519,13 +4519,38 @@ function reply(raw){
     // Remember the named game for adjacent voice turns, never the other children's intentions.
     function spokenGroupPlay(command, prior) {
       const s = command.replace(/^(?:可是|但是|后来|然后|那)?/,'').replace(/[呀啊呢]$/,'');
-      const turn = (reply, activity = prior?.activity) => ({reply, facts:{group:{activity}}});
+      const turn = (reply, updates) => ({reply, facts:{group:{...prior, ...updates}}});
       if (/^(?:今天)?(?:下课(?:的?时候|后)?|刚才|课间)?[他她]们(?:都)?(?:去[玩完]了|出去玩了|一起玩)(?:却|也|都)?没(?:有)?叫(?:上)?我$/.test(s)) {
-        return turn('他们去玩的时候没叫上你呀。那会儿你在做什么？', '');
+        return turn('他们去玩的时候没叫上你呀。那会儿你在做什么？', {activity:'', promised:false});
       }
       const game = /^(?:[他她]们|同学们|大家)(?:都)?(?:去|在|一起|正在)?(跳绳|踢球|踢足球|打篮球|打羽毛球|捉迷藏|跳房子|玩老鹰捉小鸡)了?$/.exec(s);
-      if (game && prior) return turn('嗯，你说的是' + game[1] + '。', game[1]);
+      if (game && prior) return turn('嗯，你说的是' + game[1] + '。', {activity:game[1], promised:false});
       if (!prior) return null;
+      if (/^(?:我也?不(?:知道|确定)|你觉得|你说)?[他她]们(?:是不是|会不会是)故意的(?:没叫我)?$/.test(s)) {
+        return turn('是不是故意的，现在还说不准。我们先不猜。');
+      }
+      if (/^[他她]们(?:也|其实|又)?没(?:有)?说不(?:让|带)我(?:一起)?玩$/.test(s)) {
+        return turn('嗯，没叫你一起玩，和说不让你玩，是两回事。');
+      }
+      if (/^我(?:也|还|其实|一直)?没(?:有)?(?:去|敢)?问过?[他她]们$/.test(s)) {
+        return turn('原来你还没问过他们。想好了再问也行。');
+      }
+      if (/^我(?:有点|还是|就是|有点儿)?(?:不好意思|不太敢)(?:过去|开口|去问|问[他她]们)$/.test(s)) {
+        return turn('要走过去开口，有点难呀。不急，我听你说。');
+      }
+      if (/^(?:我(?:已经)?问过?了)?[他她]们说(?:已经)?(?:人够了|人满了|人数够了|满了)$/.test(s)) {
+        return turn('你听到他们说人已经够了。', {promised:false});
+      }
+      if (/^[他她]们说下一(?:轮|局|把)(?:让(?:我来|我玩|我加入)|轮到我|带我玩|我来)了?$/.test(s)) {
+        return turn('他们说下一轮就轮到你了。', {promised:true});
+      }
+      const missed = /^我(?:都|已经)?等了((?:[一二两三四五六七八九十]|好几|几|\d{1,2})(?:轮|局|把)|好久|半天)了?(?:还是|也|都)?没(?:有)?轮到我$/.exec(s);
+      if (missed) {
+        return turn((prior.promised ? '说好是下一轮，' : '') + '你等了' + missed[1] + '还没轮到。');
+      }
+      if (/^(?:现在|这次|终于|这回)(?:终于|总算)?轮到我了$/.test(s)) {
+        return turn('这回轮到你啦！', {promised:false});
+      }
       if (/^我?(?:刚才|刚刚)说的(?:是)?什么游戏$/.test(s) && prior.activity) {
         return turn('你说的是' + prior.activity + '。');
       }
