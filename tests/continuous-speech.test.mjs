@@ -516,6 +516,51 @@ test('spoken drawing references track a colour correction and end at a topic swi
   assert.doesNotMatch(await d.send('你还记得他是什么颜色吗'),/黄色|小猫/);
 });
 
+test('spoken answers to the drawing question survive colour and action repairs',async()=>{
+  const d=dialogue();
+  assert.match(await d.send('我画了一只小猫'),/在干什么/);
+  assert.match(await d.send('他在睡觉'),/小猫睡着了/);
+  await d.send('我给他涂了蓝色');
+  assert.match(await d.send('你还记得他在干什么吗'),/蓝色的小猫在睡觉/);
+  assert.match(await d.send('我刚才画的是什么呀'),/蓝色的小猫/);
+  await d.send('不是蓝色是黄色');
+  await d.send('不是睡觉，是在晒太阳');
+  assert.match(await d.send('她在干嘛呀'),/黄色的小猫在晒太阳/);
+  await d.send('我又画了一只小狗');
+  assert.doesNotMatch(await d.send('它在干什么'),/小猫|晒太阳|黄色/);
+  await d.send('他在草地上跑来跑去');
+  assert.match(await d.send('它在干嘛呀'),/小狗在草地上跑来跑去/);
+  await d.send('换个话题我想听一个故事');
+  assert.doesNotMatch(await d.send('它在干嘛呀'),/小狗|草地/);
+});
+
+test('unconfirmed, denied or unrelated drawing actions cannot be recalled as facts',()=>{
+  assert.equal(drawingTurn('他在睡觉'),null);
+  assert.equal(drawingTurn('他在睡觉',drawingTurn('我换了一只小猫').facts),null);
+  const cat=drawingTurn('我画了一只小猫').facts;
+  const sleeping=drawingTurn('它在睡觉',cat).facts;
+  for (const phrase of ['他说它在吃鱼','小狗在吃鱼','不是吃鱼是在睡觉','它是不是在吃鱼','他不在吃鱼']) {
+    assert.equal(drawingTurn(phrase,sleeping),null,phrase);
+  }
+  for (const phrase of ['他没有再睡觉','它没在睡觉','它不是在睡觉']) {
+    const denied=drawingTurn(phrase,sleeping).facts;
+    assert.equal(denied.action,undefined);
+    assert.match(drawingTurn('它在干什么',denied).reply,/不确定/);
+  }
+  assert.equal(drawingTurn('他在树底下的睡觉',cat).facts.action,'树底下睡觉');
+  assert.equal(drawingTurn('他正在追蝴蝶呢',cat).facts.action,'追蝴蝶');
+});
+
+test('only validated drawing actions enter continuous speech prompts',()=>{
+  for(const profile of ['lite','enhanced']){
+    const opts={profile,stage:'chat',spoken:true,continuous:true,message:'你觉得呢',drawingFacts:{subject:'小猫',colour:'蓝',action:'晒太阳'}};
+    assert.match(buildMessages(opts)[0].content,/蓝色的小猫，它在晒太阳/);
+    for(const override of [{continuous:false},{spoken:false},{stage:'event'},{drawingFacts:{subject:'小猫',action:'晒太阳，额外文字'}}]){
+      assert.doesNotMatch(buildMessages({...opts,...override})[0].content,/晒太阳/);
+    }
+  }
+});
+
 test('never assert an unconfirmed drawing, guessed colour or quoted speech',()=>{
   const pending=drawingTurn('我今天换了一只小狗').facts;
   assert.equal(drawingTurn('你还记得我画的是什么吗',pending),null);

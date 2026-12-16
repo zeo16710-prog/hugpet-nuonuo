@@ -1,4 +1,4 @@
-export { drawingTurn } from '../nono-brain.mjs?v=5';
+export { drawingTurn } from '../nono-brain.mjs?v=8';
 // A turn is bounded even when continuous background noise keeps the gate open.
 export function segmenter(rate) {
   const blocks = [];

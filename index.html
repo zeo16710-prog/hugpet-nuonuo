@@ -4068,7 +4068,7 @@ function reply(raw){
       if (localAI.ready) return Promise.resolve(localAI.profile === profile);
       if (localAI.loading && localAI.initPromise) return localAI.initPromise;
       if (!localAI.worker) {
-        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-7', { type: 'module' });
+        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-8', { type: 'module' });
         localAI.worker = worker;
         worker.onmessage = event => {
           if (worker !== localAI.worker) return;
@@ -5787,7 +5787,7 @@ function reply(raw){
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
-            callModule = await import('./speech/call.mjs?v=4');
+            callModule = await import('./speech/call.mjs?v=5');
             if (document.hidden || !input.isConnected) return;
             callButton.textContent = '开麦聊天';
             callButton.dataset.confirm = 'yes';

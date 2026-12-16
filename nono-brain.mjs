@@ -18,12 +18,15 @@ const stageGuidance = new Map([
 ]);
 
 // Keep a small, explicit reference for short spoken follow-ups. Only confirmed
-// common nouns and colours can be passed to the local generation model.
+// common nouns, colours and actions can be passed to the local generation model.
 const subjects = '小猫咪|小猫|猫咪|小狗|小兔子|小兔|小鸟|小鱼|小熊|小羊|小马|小猪|小鸭子|小恐龙|蝴蝶|大象|长颈鹿|猫|狗|兔子';
 const colours = '天蓝|深蓝|浅蓝|粉红|淡紫|红|黄|蓝|紫|绿|黑|白|橙|粉|棕|灰|金|彩';
 const drawing = new RegExp('^(?:我是说|我说的是|其实|不是不是|不对)?(?:今天|刚才|昨天)?(?:我|我们)?(?:今天|还|又|刚才|昨天)?(画|换)(?:了|的是|的是一幅)?(?:一只|一条|一头|一个|只|条|头|个)?(?:(' + colours + ')色的?)?(' + subjects + ')(?:不是(?:' + subjects + '))?$');
 const shade = new RegExp('^(?:我还?|然后我?|后来我?|还|又)?(?:给[它他她]|把[它他她])?(?:涂|图|画|涂成|涂上|涂的是|用)(?:成|了)?(' + colours + ')色$');
 const correction = new RegExp('^(?:不对|我说的是|其实)?不是(' + colours + ')色是(' + colours + ')色$');
+const activities = ['睡觉','晒太阳','吃鱼','追蝴蝶','跑来跑去','玩球','树底下睡觉','草地上跑来跑去'];
+const activity = new RegExp('^(?:然后|后来)?(?:[它他她]|(' + subjects + '))正?在(' + activities.join('|') + ')$');
+const changeActivity = new RegExp('^(?:不对)?(?:[它他她])?不是在?(' + activities.join('|') + ')是在?(' + activities.join('|') + ')$');
 export function drawingTurn(text, previous) {
   const s=text.replace(/[，,。！!？?～~…\s]/g,'').replace(/^(?:嗯+(?=.)|那个)?(?:诺诺)?/,'').replace(/[啊呀呢啦]$/,'')
     .replace(/^或是说(?=画|换)/,'我是说');
@@ -47,15 +50,35 @@ export function drawingTurn(text, previous) {
   if (!previous?.subject && !(previous?.candidate && paint && s.includes('涂'))) return null;
   const subject=previous.subject || previous.candidate;
   const colour=previous.colour;
+  const action=previous.action;
+  const detail=(colour ? colour+'色的' : '')+subject;
   const fix=correction.exec(s);
   if (paint || (fix && fix[1]===colour)) {
     const next=paint?.[1] || fix[2];
     return say(fix ? '嗯，是'+next+'色的'+subject+'。' :
-      next===colour ? '嗯，'+subject+'是'+next+'色的。' : '原来你给'+subject+'涂了'+next+'色呀。',{subject,colour:next});
+      next===colour ? '嗯，'+subject+'是'+next+'色的。' : '原来你给'+subject+'涂了'+next+'色呀。',
+      {...(previous.subject ? previous : {}),subject,colour:next});
+  }
+  // In speech 他/她/它 sound alike. Only resolve them within this drawing.
+  const doing=activity.exec(s.replace(/在树底下的睡觉$/,'在树底下睡觉'));
+  const change=changeActivity.exec(s);
+  if ((doing && (!doing[1] || doing[1]===subject)) || (change && change[1]===action)) {
+    const next=doing?.[2] || change[2];
+    const line=change ? '哦，原来'+subject+'在'+next+'呀。' :
+      next==='睡觉' ? '嘘，'+detail+'睡着了。我们轻轻地说。' :
+      next==='晒太阳' ? detail+'在晒太阳呀，暖洋洋的。' :
+      detail+'在'+next+'呢。';
+    return say(line,{...previous,action:next});
+  }
+  if (action && /^[它他她](?:没有|没|不是)[在再]?(.+)$/.exec(s)?.[1]===action) {
+    return say('嗯，我刚才听错了。你接着讲吧。',{subject,colour});
   }
   const question=s.replace(/^(?:那)?(?:你)?(?:还)?(?:记不记得|记得|知道)?(?:刚才)?/,'').replace(/吗$/,'');
-  if (/^我画的?是?(?:什么|啥)(?:动物)?$|^我画了(?:什么|啥)$/.test(question)) {
-    return say('你画的是'+(colour ? colour+'色的' : '')+subject+'。',previous);
+  if (/^我(?:刚才)?画的?是?(?:什么|啥)(?:动物)?$|^我画了(?:什么|啥)$/.test(question)) {
+    return say('你画的是'+detail+'。',previous);
+  }
+  if (/^[它他她](?:正)?在(?:干什么|做什么|干嘛|干啥|做啥)$/.test(question)) {
+    return say(action ? detail+'在'+action+'呢。' : '我记得你画了'+detail+'，它在做什么我还不确定。',previous);
   }
   if (/^(?:他|她|它|我涂的|我画的|我画的[它他她])(?:是|涂了|涂的)?什么颜色(?:的)?$/.test(question)) {
     return say(colour ? subject+'是'+colour+'色的。' : '我记得你画了'+subject+'，颜色我还不确定。',previous);
@@ -84,7 +107,8 @@ export function buildMessages({ message, history = [], memory = [], profile = 'l
   }
   if (spoken && stage==='chat' && subjects.split('|').includes(drawingFacts?.subject)) {
     const colour=colours.split('|').includes(drawingFacts.colour) ? drawingFacts.colour+'色的' : '';
-    reference='\n孩子刚才画了'+colour+drawingFacts.subject+'。只在接着说这幅画时参考。孩子说的新内容优先，不要把没说过的细节当作已知。';
+    const action=continuous && activities.includes(drawingFacts.action) ? '，它在'+drawingFacts.action : '';
+    reference='\n孩子刚才画了'+colour+drawingFacts.subject+action+'。只在接着说这幅画时参考。孩子说的新内容优先，不要把没说过的细节当作已知。';
   }
   if (continuous && spoken && stage === 'chat') {
     const concern = /(?:怕|担心|万一|如果|要是).{0,8}(?:他|她|同学|同桌|朋友)|[他她]会不会/;
