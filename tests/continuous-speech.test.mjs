@@ -45,6 +45,57 @@ test('a spoken pause can follow a fragment, but quotes and ending requests take 
   }
 });
 
+test('on-device prompt distinguishes worries only in ongoing voice chat',()=>{
+  for(const profile of ['lite','enhanced']){
+    const opts={profile,spoken:true,continuous:true,stage:'chat',message:'我怕同桌会生气'};
+    assert.match(buildMessages(opts)[0].content,/谁可能生气/);
+    const next={...opts,message:'我不知道呀',history:[{role:'user',content:opts.message}]};
+    assert.match(buildMessages(next)[0].content,/谁可能生气/);
+    for(const change of [{spoken:false},{continuous:false},{stage:'detail'},{history:[]},
+      {history:[{role:'assistant',content:'我怕他生气'}]}]){
+      assert.doesNotMatch(buildMessages({...next,...change})[0].content,/谁可能生气/);
+    }
+  }
+});
+
+test('spoken fears keep the speaker, peer and item distinct when asking a teacher for help',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  assert.match(await d.send('我想拿回来但是我不敢跟他说'),/拿回彩笔.*不敢/);
+  assert.match(await d.send('我怕他生气'),/担心他会生气/);
+  assert.match(await d.send('你还记得我想要什么吗'),/彩笔拿回来/);
+  assert.match(await d.send('那我怎么跟老师说呀'),/可以先说.*老师，我想拿回我的彩笔/);
+  assert.match(await d.send('那我怎么写呀'),/可以写.*老师，我想拿回我的彩笔/);
+  assert.match(await d.send('老师我想拿回我的彩笔'),/开头/);
+  assert.match(await d.send('好了不聊了'),/停在/);
+  assert.equal(d.state.practice,null);
+});
+
+test('a possible rejection is not an actual play incident or a request for advice',async()=>{
+  for(const words of ['我怕他以后不跟我玩了','我不是怕他我是怕他不跟我玩','我担心她以后会不跟我玩']){
+    const d=dialogue();
+    await d.send('同桌拿走了我的尺子');
+    await d.send('我只想让你听我说');
+    const line=await d.send(words);
+    assert.match(line,/担心[他她]以后不跟你玩/);
+    assert.doesNotMatch(line,/不跟我|没能一起玩|下一轮|练一句/);
+    assert.equal(d.state.practice.step,'listen');
+    assert.match(await d.send('如果他生气了怎么办'),/先停/);
+    assert.match(await d.send('那我怎么跟老师说呀'),/老师.*尺子/);
+  }
+});
+
+test('do not promise a reaction or override a child reporting a real event',async()=>{
+  const d=dialogue();
+  assert.match(await d.send('他会不会不理我了呀'),/不知道他.*他会不理你/);
+  assert.match(await d.send('我害怕她会发火'),/担心她会发火/);
+  for(const line of ['我生气了','我不是怕他生气','我不怕他生气','他说我怕他生气','他不跟我玩了']){
+    assert.doesNotMatch(await d.send(line),/你担心他/);
+  }
+  await d.send('我怕他生气他现在打我');
+  assert.ok(d.state.supportOpen);
+});
+
 test('recall answers the corrected item and the wish without advancing practice',async()=>{
   const d=dialogue();
   await d.send('他拿走了我的彩笔');

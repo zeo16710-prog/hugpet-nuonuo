@@ -4068,7 +4068,7 @@ function reply(raw){
       if (localAI.ready) return Promise.resolve(localAI.profile === profile);
       if (localAI.loading && localAI.initPromise) return localAI.initPromise;
       if (!localAI.worker) {
-        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-6', { type: 'module' });
+        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-7', { type: 'module' });
         localAI.worker = worker;
         worker.onmessage = event => {
           if (worker !== localAI.worker) return;
@@ -4126,7 +4126,7 @@ function reply(raw){
         try {
           const memory = localMemories();
           const drawingFacts = state.stage === 'chat' && state.voiceLocal ? voiceReferences.get(state.cloudHistory.at(-1)) : undefined;
-          localAI.worker.postMessage({ type: 'chat', id, message, history: modelHistory(8, memory), memory, profile: localAI.profile || savedLocalProfile(), stage: state.stage, spoken: state.source === 'voice', drawingFacts });
+          localAI.worker.postMessage({ type: 'chat', id, message, history: modelHistory(8, memory), memory, profile: localAI.profile || savedLocalProfile(), stage: state.stage, spoken: state.source === 'voice', continuous: Boolean(state.voiceLocal), drawingFacts });
         } catch { localAI.worker.onerror(); }
       });
     }
@@ -4337,6 +4337,24 @@ function reply(raw){
         const words = next.replace(/[，,。！？~～!?\s]/g,'').replace(/^诺诺/,'');
         if (asksForStory(words) || asksAboutColor(words) || asksToPlay(words) ||
             /^(?:今天|刚才|昨天|放学后)(?:我|我们|同桌|同学|老师).+/.test(words)) return next;
+      }
+      return '';
+    }
+    // A worry about what a friend might do isn't a report that it happened.
+    // Keep this conversational aside in the current incident.
+    function spokenPeerWorry(message) {
+      if (state.stage !== 'chat' || !state.voiceLocal || state.source !== 'voice') return '';
+      const s = message.replace(/[，,。！？!?～~…\s]/g,'').replace(/^(?:诺诺)?(?:可是|但是|那)?/,'');
+      const worry = /^(?:我不是怕[他她]我是)?我?(?:有点|很|还是)?(?:怕|害怕|担心)([他她])(?:以后|会|以后会)?(生气|发火|不理我|不(?:跟|和)我(?:一起)?玩)(?:了|呀|啊)?$/.exec(s);
+      if (worry) {
+        const [,who,reaction] = worry;
+        if (reaction.startsWith('不')) return '你担心' + who + '以后' + reaction.replace('我','你') + '。我听着呢。';
+        return '你担心' + who + '会' + reaction + '。不用急着开口，我在听。';
+      }
+      const question = /^([他她])会不会(生气|发火|不理我|不(?:跟|和)我(?:一起)?玩)(?:了)?(?:呀|啊|呢|吗)?$/.exec(s);
+      if (question) return '我不知道' + question[1] + '会怎么想。你担心' + question[1] + '会' + question[2].replace('我','你') + '，对吗？';
+      if (/^(?:如果|要是|万一)[他她](?:真的)?(?:生气|发火)了?怎么办(?:呀|啊|呢)?$/.test(s)) {
+        return '可以先停一停，不急着争。也可以请老师陪你一起说。';
       }
       return '';
     }
@@ -4807,7 +4825,10 @@ function reply(raw){
         if (!/不还|不给/.test(s)) return turn('不用一直争下去。可以请老师陪你一起说。','help');
         return turn('可以先走开，不用争抢。找老师时可以说：“我的' + noun + '还没拿回来，能帮我一起问问吗？”','help');
       }
-      if (/我不敢|说不出口|有点害怕|怕他|怕她|我害怕/.test(s)) return turn('不用自己去说。可以请信任的大人陪你，或者先把想说的话写下来。');
+      if (/我不敢|说不出口|有点害怕|怕他|怕她|我害怕/.test(s)) {
+        if (spoken && spokenWish === 'back') return turn('你想拿回' + noun + '，可又不敢开口。我们可以慢慢来。','help',need);
+        return turn('不用自己去说。可以请信任的大人陪你，或者先把想说的话写下来。',spoken ? 'help' : null,need);
+      }
       if (state.stage === 'hope') {
         if (/老师|大人|家人/.test(s)) return turn('可以先说：“我想说说' + noun + '的事，请你陪我一起想办法。”');
         return turn(phrase ? '可以试试：“' + phrase + '”你也可以用自己的说法。' : '你可以自己选，先说一句话，或者先给自己一点时间。');
@@ -4842,12 +4863,18 @@ function reply(raw){
       const order = game && prior.need === 'turn';
       const together = asksForCompany(s);
       if (asksForNote(s) || (together && prior.step === 'help')) {
+        if (item && state.voiceLocal && state.source === 'voice' && !prior.uncertain) {
+          const lead = /怎么写|写什么/.test(s) ? '可以写' : '可以先说';
+          const wish = prior.spokenWish === 'back' ? '我想拿回我的' + prior.noun : '我想说说' + prior.noun + '的事';
+          return turn(lead + '：“老师，' + wish + '。您能陪我一起说吗？”','help');
+        }
         const about = item ? '我想说说' + prior.noun + '的事' :
           order ? '我不清楚现在轮到谁了' : game ? '我想和大家一起玩' : '我想说说刚才发生的事';
         const start = together ? '我们在这里练一句：“老师，' : '可以写：“老师，';
         return turn(start + about + '。您能帮我一起想想吗？”','help');
       }
-      if (prior.step === 'help' && /^老师我(?:想说说|不清楚|想和大家|需要帮忙)/.test(s)) {
+      if (prior.step === 'help' && (/^老师我(?:想说说|不清楚|想和大家|需要帮忙)/.test(s) ||
+          (item && state.voiceLocal && state.source === 'voice' && /^老师我想拿回/.test(s)))) {
         return turn('我听懂了。这样开头就很好，后面可以慢慢讲。','listen');
       }
       if (prior.step !== 'listen' && /^(?:可是|可|但是|但)?我(?:还是|有点)?(?:不敢说|说不出口|不敢问|不敢开口)(?:呀|啊|了)?$/.test(s)) {
@@ -5082,7 +5109,8 @@ function reply(raw){
       });
     }
     async function askCloud(message, status) {
-      if (state.stage === 'chat') message = startNewIncident(message);
+      const worry = spokenPeerWorry(message);
+      if (state.stage === 'chat' && !worry) message = startNewIncident(message);
       const thread = state.cloudHistory;
       const isCurrent = () => flow.isConnected && state.cloudHistory === thread;
       function finish(reply, note, sources, facts) {
@@ -5119,6 +5147,7 @@ function reply(raw){
         state.cloudReply = '好，我们就停在这里。想安静一会儿也可以。';
         return state.cloudReply;
       }
+      if (worry) return finish(worry, '诺诺听到了。');
       if (declinesHug(message)) {
         state.practice = null;
         return finish(localCompanionReply(message), '诺诺听到了。');

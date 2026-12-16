@@ -63,7 +63,7 @@ export function drawingTurn(text, previous) {
   return null;
 }
 
-export function buildMessages({ message, history = [], memory = [], profile = 'lite', stage, spoken = false, drawingFacts }) {
+export function buildMessages({ message, history = [], memory = [], profile = 'lite', stage, spoken = false, continuous = false, drawingFacts }) {
   const current = String(message || '').trim().slice(0, 180);
   if (!current) throw new Error('empty_message');
   const turns = (Array.isArray(history) ? history : [])
@@ -85,6 +85,12 @@ export function buildMessages({ message, history = [], memory = [], profile = 'l
   if (spoken && stage==='chat' && subjects.split('|').includes(drawingFacts?.subject)) {
     const colour=colours.split('|').includes(drawingFacts.colour) ? drawingFacts.colour+'色的' : '';
     reference='\n孩子刚才画了'+colour+drawingFacts.subject+'。只在接着说这幅画时参考。孩子说的新内容优先，不要把没说过的细节当作已知。';
+  }
+  if (continuous && spoken && stage === 'chat') {
+    const concern = /(?:怕|担心|万一|如果|要是).{0,8}(?:他|她|同学|同桌|朋友)|[他她]会不会/;
+    if (concern.test(current) || turns.slice(-4).some(t => t.role === 'user' && concern.test(t.content))) {
+      reference += '\n分清是谁在担心、谁可能生气。“我怕他生气”表示孩子担心对方的反应。把可能发生的事和已经发生的事分开。先听孩子说，等孩子开口求助再给一句建议。';
+    }
   }
   return [{ role: 'system', content: SYSTEM_PROMPT + instruction + voice + reference + context }, ...turns, { role: 'user', content: current }];
 }
