@@ -6369,9 +6369,42 @@ function reply(raw){
       line.textContent = value;
       details.append(title,line);
     }
-    if (details.childElementCount > 1) card.append(details);
+    if (details.childElementCount > 1) card.insertBefore(details,card.querySelector(':scope > button'));
     window.hugpetBook.mountSummaries(card);
   }
+
+  function refreshConfirmedSummary() {
+    const screen = q('[data-testid="memories-screen"]');
+    if (!screen || !window.hugpetBook) return;
+    const saved = window.hugpetLoadReflection();
+    let card = q('.reflection-memory',screen);
+    if (!card && saved) {
+      const anchor = q('.memory-kinds-v92',screen) || q('.nb-tools',screen) || q('.page-title',screen);
+      if (!anchor) return;
+      card = document.createElement('section');
+      card.className = 'reflection-memory';
+      card.innerHTML = '<strong>对话小结</strong><p></p><small></small>';
+      anchor.after(card);
+    }
+    if (!card) return;
+    card.querySelector('details')?.remove();
+    delete card.dataset.ready;
+    card.hidden = !saved;
+    q('p',card).textContent = saved ? saved.nextStep || saved.hoped || saved.answers?.[3] || '已确认保存在本机' : '';
+    q('small',card).textContent = '';
+    const shortcut = q('[data-kind="talk"]',screen);
+    if (shortcut) shortcut.disabled = !saved;
+    if (saved) mountConfirmedSummary();
+    else window.hugpetBook.mountSummaries(card);
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === 'hugpet.reflection.memory.v1' || event.key === null) refreshConfirmedSummary();
+    if (event.key === 'hugpet.dialogue.memory.v1') {
+      const card = q('[data-testid="memories-screen"] .reflection-memory');
+      if (card) window.hugpetBook?.mountSummaries(card);
+    }
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) refreshConfirmedSummary(); });
 
   function currentOutfit() {
     const choice = (key,names) => {
@@ -6624,9 +6657,9 @@ window.hugpetBook = (() => {
   function dialogueMemories() {
     return memoryRows(read(DIALOGUE_KEY, [])).map(row=>row.item);
   }
-  function watchDialogueMemories(refresh) {
+  function watchBookChanges(key, refresh) {
     const changed = event => {
-      if (event.key === DIALOGUE_KEY || event.key === null) refresh();
+      if (event.key === key || event.key === null) refresh();
     };
     const restored = event => { if (event.persisted) refresh(); };
     window.addEventListener('storage',changed);
@@ -6819,7 +6852,8 @@ window.hugpetBook = (() => {
     const screen=card.closest('[data-testid="memories-screen"]');
     const intro=screen?.querySelector('.page-title > p');
     const count=window.hugpetLoadSamples().length;
-    if (intro) intro.textContent=count ? '本机保存 '+count+' 段触摸和 '+total+' 份对话小结。' : '本机已保存 '+total+' 份对话小结，还没有触摸记录。';
+    if (intro) intro.textContent=count ? '本机保存 '+count+' 段触摸和 '+total+' 份对话小结。' :
+      total ? '本机已保存 '+total+' 份对话小结，还没有触摸记录。' : '本机暂无互动记录。与诺诺互动后，记录会显示在这里。';
     const badge=screen?.querySelector('[data-kind="talk"] small');
     if(badge) badge.textContent=total+' 份小结';
     let memoryLink=card.querySelector('.nb-memory-open');
@@ -7063,7 +7097,7 @@ window.hugpetBook = (() => {
       }
       renderMemories();
       // Drop expanded text and pending confirmations when another tab changes access.
-      const stopWatching = watchDialogueMemories(() => {
+      const stopWatching = watchBookChanges(DIALOGUE_KEY, () => {
         if (sheet.open) renderMemories('对话记忆已更新，请重新查看。',0);
       });
       sheet.onclose = () => {
@@ -7083,9 +7117,20 @@ window.hugpetBook = (() => {
       };
     }
     if (page === 'summaries') {
-      title.textContent='全部小结 · '+summaries.length+' 份';
-      node(body,'p','muted','点开一份小结查看内容。已保留的小结可以单独从足迹移除。');
-      summaries.forEach((item,index)=>summaryCard(body,item,index===0,true));
+      function renderSummaries(entries) {
+        body.replaceChildren();
+        title.textContent='全部小结 · '+entries.length+' 份';
+        node(body,'p','muted',entries.length ? '点开一份小结查看内容。已保留的小结可以单独从足迹移除。' : '现在没有保存的小结。');
+        entries.forEach((item,index)=>summaryCard(body,item,index===0,true));
+      }
+      renderSummaries(summaries);
+      const stopWatching = watchBookChanges('hugpet.reflection.memory.v1', () => {
+        if (!sheet.open) return;
+        renderSummaries(window.hugpetSummaries());
+        header.querySelector('button').focus({preventScroll:true});
+        body.scrollTop=0;
+      });
+      sheet.addEventListener('close',stopWatching,{once:true});
     }
     if (page === 'erase') {
       const card = node(body,'article','paper');

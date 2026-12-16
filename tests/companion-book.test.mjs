@@ -13,7 +13,7 @@ function book(data = new Map(), env = {}) {
   };
   const window = env.window || { addEventListener() {} };
   runInNewContext(code.replace('return { mount, identity, clear,',
-    'return { replayList, toggle, stars, diary, timeline, suggestion, device, changeMemory, watchDialogueMemories, clear,'), {window, localStorage, ...env});
+    'return { replayList, toggle, stars, diary, timeline, suggestion, device, changeMemory, watchBookChanges, clear,'), {window, localStorage, ...env});
   return window.hugpetBook;
 }
 const t = new Date(2026,11,31,23,59,59).getTime();
@@ -80,7 +80,7 @@ test('the open memory list follows another tab and stops listening when closed',
   const events=new EventTarget();
   const b=book(data,{window:events});
   const updates=[];
-  const stop=b.watchDialogueMemories(()=>updates.push(b.dialogueMemories().map(x=>x.deviceOnly).join(',')));
+  const stop=b.watchBookChanges(memoryKey,()=>updates.push(b.dialogueMemories().map(x=>x.deviceOnly).join(',')));
   const storage=key=>events.dispatchEvent(Object.assign(new Event('storage'),{key}));
   storage('hugpet.overview.v4');
   events.dispatchEvent(new Event('pageshow'));
@@ -95,6 +95,23 @@ test('the open memory list follows another tab and stops listening when closed',
   storage(memoryKey);
   events.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
   assert.equal(updates.length,3);
+});
+
+test('the summary list refreshes independently from the dialogue permission list',()=>{
+  const events=new EventTarget();
+  const b=book(new Map(),{window:events});
+  const key='hugpet.reflection.memory.v1';
+  const storage=name=>events.dispatchEvent(Object.assign(new Event('storage'),{key:name}));
+  let draws=0;
+  const stop=b.watchBookChanges(key,()=>draws++);
+  storage(memoryKey);
+  assert.equal(draws,0);
+  storage(key);
+  storage(null);
+  assert.equal(draws,2);
+  stop();
+  storage(key);
+  assert.equal(draws,2);
 });
 
 test('restricting or forgetting a memory leaves the footprint summary unmodified',()=>{
