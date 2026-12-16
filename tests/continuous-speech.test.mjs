@@ -45,6 +45,48 @@ test('a spoken pause can follow a fragment, but quotes and ending requests take 
   }
 });
 
+test('continuous playback understands trailing explanations and does not consume a half-turn',()=>{
+  const d=dialogue();
+  const pending='他拿走了';
+  for(const [mode,requests] of [
+    ['repeat',['你再说一遍我没听清','你再说一遍好吗我刚才没听清','刚才那一句我没听清',
+      '刚刚那句话再说一遍','什么呀我没听清楚','我听不清你在说什么','我想再听一遍']],
+    ['last',['你刚才说的最后一句是什么','最后一句再说一遍']],
+    ['slow',['你刚才说的太快了','太快了你能不能慢点说','诺诺你说太快了','能不能慢一点再说一遍',
+      '你刚才说得太快了能慢一点吗','那句话你在慢慢说一遍']]
+  ]){
+    for(const words of requests){
+      const result=d.collectSpokenWords(words,pending);
+      assert.equal(result.repeat,mode,words);
+      assert.equal(result.pending,pending);
+      assert.ok(!result.end);
+    }
+  }
+  assert.equal(d.state.cloudHistory.length,0);
+});
+
+test('silent exit and replay once then exit are distinct from quotes and negative requests',()=>{
+  const {collectSpokenWords:collect}=dialogue();
+  for(const words of ['你别再说了','诺诺不要再说了','你别说话了']){
+    const result=collect(words,'他拿走了');
+    assert.ok(result.end,words);
+    assert.equal(result.repeat,undefined);
+    assert.equal(result.pending,undefined);
+  }
+  for(const words of ['再说一遍然后我们就不聊了','说慢一点，然后关掉麦克风']){
+    const result=collect(words,'他拿走了');
+    assert.ok(result.end,words);
+    assert.equal(result.repeat,words.startsWith('再')?'repeat':'slow');
+    assert.equal(result.pending,undefined);
+  }
+  for(const words of ['不是叫你再说一遍','我没让你重复','他说你能不能再说一遍','他说你别再说了',
+    '我还没听清就下课了','我说的太快了吗','刚才我说了什么呀','我不想再听一遍',
+    '不要再说一遍','他说再说一遍然后我们就不聊了','你先别说话','我不是说你刚才说的太快了']){
+    const result=collect(words);
+    assert.ok(!result.end && !result.repeat,words);
+  }
+});
+
 test('a child can reject coaching without losing the conversation, then ask for just one line',async()=>{
   for (const line of ['别一直教我怎么说','你能不能别一直教我怎么说？','我现在不想练你听我说就好',
     '先别给我出主意了','我没让你教我怎么说','我不是要你教我我只是想说一说','你别老问我想不想练',

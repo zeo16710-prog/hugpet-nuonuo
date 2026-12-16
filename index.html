@@ -4271,12 +4271,33 @@ function reply(raw){
       const s = String(message || '').replace(/[，,。！？.!?～~…\s]/g, '');
       return /^(?:诺诺)?(?:现在)?(?:我们|我想)?(?:先?(?:别|不)(?:说|聊|讲)这个了)?(?:换(?:一?个|个新)话题|(?:说|聊)点别的|重新聊|换个话题聊聊)(?:吧|啦|好吗|好不好)?$/.test(s);
     }
+    function spokenPlayback(words) {
+      const control = spokenControl(words);
+      if (control === 'repeat' || control === 'slow') return control;
+      // Only a direct request about what Nono just said can replay it.
+      const s = words.replace(/(?:好吗|好不好|可以吗|行吗|呀|啊|呢|吗)$/,'');
+      if (/^(?:你(?:刚才|刚刚)?说[得的]?太快了?|太快了)(?:你?(?:能不能|能|可以)?慢一?点说?)?$/.test(s) ||
+          /^(?:那句话)?你?(?:能不能|能|可以)?(?:慢一?点再说一遍|[再在]慢慢说一遍|慢一?点说)$/.test(s)) return 'slow';
+      if (/^你?再(?:说|讲)一遍(?:好吗|好不好)?我(?:刚才|刚刚)?没听清楚?$/.test(s) ||
+          /^(?:(?:刚才|刚刚)那一?句(?:话)?|什么呀)(?:我没听清楚?|再说一遍)$/.test(s) ||
+          /^(?:我听不清你在说什么|我想再听一遍)$/.test(s)) return 'repeat';
+      if (/^(?:你刚才说的最后一句是什么|最后一句再说一遍)$/.test(s)) return 'last';
+      return '';
+    }
     // Keep an unfinished thought only inside this microphone session. The
     // control phrase itself never goes to a model or into conversation history.
     function collectSpokenWords(text, pending = '') {
       // A request for thinking time must not consume a conversational turn.
       // Only peel a leading hesitation off an explicit request to end the call.
       const words = text.replace(/[，,。！!？?～~…\s]/g,'').replace(/^(?:嗯+|那个)?(?:诺诺)?/,'');
+      if (/^(?:你|请你)?(?:别|不要|不用)再?(?:说|讲)(?:话)?了(?:吧|好吗|好不好)?$/.test(words)) {
+        return {text, end:true};
+      }
+      const finalReplay = /^(.{2,22}?)然后((?:我们|我)?(?:就)?(?:不聊了|不说了|到这里|停下|关掉麦克风))$/.exec(words);
+      if (finalReplay) {
+        const repeat = spokenPlayback(finalReplay[1]);
+        if (repeat) return {text, repeat, end:true};
+      }
       const thinkingTime = /^(?:我(?:想|先)自己想|让我再想)一会[儿而耳]?/.exec(words);
       if (thinkingTime) {
         const tail = words.slice(thinkingTime[0].length);
@@ -4294,7 +4315,8 @@ function reply(raw){
       const command = spokenControl(text);
       if (command === 'stop' || wantsPause(text) || wantsNewTopic(text) ||
           nextTopicText(text) || peerSupportLine(text)) return {text};
-      if (command === 'repeat' || command === 'slow') return {text, pending, repeat:command};
+      const repeat = spokenPlayback(words);
+      if (repeat) return {text, pending, repeat};
       if (command === 'hold') return {pending};
       // With a leading request to listen, "他拿走了" still needs an object.
       // Don't wait on a complete sentence, a quote or "我还没说完他就走了".
@@ -5809,9 +5831,22 @@ function reply(raw){
             const turn = collectSpokenWords(text, call.unfinished);
             call.unfinished = turn.pending;
             if (!turn.text) return true;
-            const line = turn.repeat ? lastLine : await advance(turn.text, call);
+            const replayLine = turn.repeat === 'last'
+              ? lastLine.trim().replace(/^.*[。！？](?=[^”」』])/u,'').trim()
+              : lastLine;
+            if (turn.end) {
+              state.practice = null;
+              state.cloudHistory = [];
+              state.cloudReply = '';
+              lastLine = '嗨，我在。想聊点什么？';
+              if (!turn.repeat) {
+                status.textContent = '连续对话已停止。';
+                return false;
+              }
+            }
+            const line = turn.repeat ? replayLine : await advance(turn.text, call);
             if (!line || !valid()) return false;
-            const end = state.supportOpen || wantsPause(turn.text);
+            const end = turn.end || state.supportOpen || wantsPause(turn.text);
             signal(end ? '说完这句就结束。' : '诺诺说完，会接着听。');
             const spoken = await new Promise(resolve => speakListeningLine(line, resolve, turn.repeat === 'slow'));
             if (!valid()) return false;
