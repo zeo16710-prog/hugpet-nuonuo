@@ -20,7 +20,8 @@ function dialog(overrides = {}) {
     fetch: async () => { throw Error('offline'); },
     setTimeout, clearTimeout, AbortController, ...overrides
   };
-  return runInNewContext(source('function safeModelReply(', 'function renderIntro(')
+  const start = overrides.localAI?.worker ? 'function askLocalAI(' : 'function safeModelReply(';
+  return runInNewContext(source(start, 'function renderIntro(')
     + source('function rewindDialogue(', 'function showVoiceKeyboard(')
     + '({state, rewindDialogue, localCompanionReply, wantsPause, wantsNewTopic, interruptChatTurn, send: m => askCloud(m, {})})', env);
 }
@@ -929,6 +930,71 @@ test('guided turns refresh memory permissions at send time, including an already
   await chat.send('第三段');
   assert.match(JSON.stringify(contexts[0]),/旧内容/);
   assert.doesNotMatch(JSON.stringify(contexts.slice(1)),/旧内容/);
+});
+
+test('a reply that used a restricted or forgotten memory is not sent back as history', async () => {
+  for (const action of ['restrict', 'forget', 'replace', 'keep']) {
+    const requests = [];
+    let memories = [{id:'one',summary:'紫色风筝'}];
+    const chat = dialog({loadDialogueMemory: () => memories, fetch: async (_, options) => {
+      requests.push(JSON.parse(options.body));
+      return {ok:true,json:async()=>({reply:'我记得那只紫色风筝。'})};
+    }});
+    await chat.send('今天去了草地');
+    if (action === 'restrict') memories = [{...memories[0],deviceOnly:true}];
+    if (action === 'forget') memories = [];
+    if (action === 'replace') memories = [{id:'one',summary:'一条小河'}];
+    chat.state.stage = 'hope';
+    await chat.send('我想再去一次');
+    const history = requests[1].history;
+    assert.ok(history.some(row=>row.content==='今天去了草地'));
+    assert.equal(history.some(row=>row.content==='我记得那只紫色风筝。'),action==='keep',action);
+    if (action !== 'keep') assert.doesNotMatch(JSON.stringify(requests[1]),/紫色风筝/);
+  }
+});
+
+test('a local fallback cannot pass a private memory to the next successful cloud turn', async () => {
+  const calls = [];
+  const chat = dialog({
+    loadDialogueMemory:()=>[{id:'mine',summary:'蓝色贝壳',deviceOnly:true}],
+    askLocalAI:async()=> '你上次提到过蓝色贝壳。',
+    fetch:async (_,options)=>{
+      calls.push(JSON.parse(options.body));
+      if(calls.length===1) throw Error('offline');
+      return {ok:true,json:async()=>({reply:'我在听。'})};
+    }
+  });
+  assert.match(await chat.send('今天去了海边'),/蓝色贝壳/);
+  chat.state.stage = 'hope';
+  await chat.send('想再去一次');
+  assert.equal(calls.length,2);
+  assert.match(JSON.stringify(calls[1]),/今天去了海边/);
+  assert.doesNotMatch(JSON.stringify(calls),/蓝色贝壳/);
+});
+
+test('forgetting a note while the cloud is unavailable excludes its paraphrase from on-device retries', async () => {
+  let memories = [{id:'one',summary:'紫色风筝'}];
+  const inputs = [];
+  const localAI = {ready:true,profile:'lite',sequence:0,pending:new Map(),worker:{
+    postMessage(data) {
+      inputs.push(data);
+      localAI.pending.get(data.id).resolve(inputs.length === 1 ? '那只风筝飞得真高。' : '我听到了。');
+    }
+  }};
+  const chat = dialog({
+    localAI, localAIEnabled:()=>true, loadDialogueMemory:()=>memories,
+    fetch:async()=>{
+      if (inputs.length) memories = [];
+      throw Error('offline');
+    }
+  });
+  assert.match(await chat.send('今天去了公园'),/风筝/);
+  chat.state.stage = 'hope';
+  await chat.send('我希望再去一次');
+  assert.equal(inputs.length,2);
+  assert.match(JSON.stringify(inputs[0].memory),/紫色风筝/);
+  assert.match(JSON.stringify(inputs[1].history),/今天去了公园/);
+  assert.doesNotMatch(JSON.stringify(inputs[1]),/风筝|飞得真高/);
 });
 
 test('late replies cannot enter a new conversation in the same dialog', async () => {

@@ -61,7 +61,7 @@ assert.match(html, /saveDialogueMemory\(state\.longMemory\)/, 'confirmed summari
 assert.match(html, /state\.longMemory\.slice\(-3\)/, 'only recent confirmed memories are sent as context');
 assert.match(html, /localStorage\.removeItem\('hugpet\.dialogue\.memory\.v1'\)/, 'clearing local footprints also clears dialogue memory');
 assert.match(html, /recommendedLocalProfile/, 'the page selects a model profile for the device');
-assert.match(html, /memory: state\.stage === 'chat' \? \[\] : state\.longMemory\.slice\(-4\)/, 'casual chat excludes memories, guided chat uses bounded confirmed memories');
+assert.match(html, /function localMemories\(\) \{\s*return state\.stage === 'chat' \? \[\] : state\.longMemory\.slice\(-4\)/, 'casual chat excludes memories, guided chat uses bounded confirmed memories');
 assert.match(fs.readFileSync(new URL('../nono-brain.mjs', import.meta.url), 'utf8'), /不要把历史里的人物、事件移到当前话题/, 'the model is told not to force unrelated memories');
 assert.match(html, /previous\.includes\(text\.slice\(0, 18\)\)/, 'near-duplicate model replies are rejected');
 

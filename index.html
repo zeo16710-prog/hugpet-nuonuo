@@ -4120,7 +4120,8 @@ function reply(raw){
           reject: () => { clearTimeout(timeout); resolve(''); }
         });
         try {
-          localAI.worker.postMessage({ type: 'chat', id, message, history: state.cloudHistory.slice(-8), memory: state.stage === 'chat' ? [] : state.longMemory.slice(-4), profile: localAI.profile || savedLocalProfile(), stage: state.stage });
+          const memory = localMemories();
+          localAI.worker.postMessage({ type: 'chat', id, message, history: modelHistory(8, memory), memory, profile: localAI.profile || savedLocalProfile(), stage: state.stage });
         } catch { localAI.worker.onerror(); }
       });
     }
@@ -4775,14 +4776,29 @@ function reply(raw){
       activeChat?.abort();
       activeChat = null;
     }
+    // A model can paraphrase saved notes. Recheck their permissions before reusing
+    // its reply, without adding any source metadata to the messages themselves.
+    const replySources = new WeakMap();
+    function localMemories() {
+      return state.stage === 'chat' ? [] : state.longMemory.slice(-4);
+    }
+    function modelHistory(limit, allowed) {
+      return state.cloudHistory.slice(-limit).filter(turn => {
+        const sources = replySources.get(turn);
+        return !sources || sources.every(old =>
+          allowed.some(now => now.id === old.id && now.summary === old.summary));
+      });
+    }
     async function askCloud(message, status) {
       if (state.stage === 'chat') message = startNewIncident(message);
       const thread = state.cloudHistory;
       const isCurrent = () => flow.isConnected && state.cloudHistory === thread;
-      function finish(reply, note) {
+      function finish(reply, note, sources) {
         if (!isCurrent()) return '';
         state.cloudReply = reply;
-        state.cloudHistory.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
+        const answer = { role: 'assistant', content: reply };
+        if (sources?.length) replySources.set(answer, sources);
+        state.cloudHistory.push({ role: 'user', content: message }, answer);
         state.cloudHistory = state.cloudHistory.slice(-8);
         status.textContent = note;
         return reply;
@@ -4829,7 +4845,7 @@ function reply(raw){
         }
         if (!isCurrent()) return '';
         return finish(localReply || localCompanionReply(message),
-          localReply ? '本机模型已回应。' : '诺诺已在本机回应你。');
+          localReply ? '本机模型已回应。' : '诺诺已在本机回应你。', localReply && localMemories());
       }
       const endpoint = location.hostname.endsWith('.chatgpt.site')
         ? '/api/hugpet-chat'
@@ -4838,8 +4854,9 @@ function reply(raw){
       activeChat = controller;
       const timeout = setTimeout(() => controller.abort(), 8500);
       try {
-        const remembered = state.stage === 'chat' ? '' : state.longMemory.slice(-3).filter(item => item && !item.deviceOnly).map(item => item.summary).filter(Boolean).join('；').slice(0, 280);
-        const requestHistory = [...(remembered ? [{ role: 'user', content: `我以前主动确认留下过这些记录，仅在与现在有关时再提：${remembered}` }] : []), ...state.cloudHistory.slice(-6)];
+        const allowed = chat ? [] : state.longMemory.slice(-3).filter(item => item && !item.deviceOnly);
+        const remembered = allowed.map(item => item.summary).filter(Boolean).join('；').slice(0, 280);
+        const requestHistory = [...(remembered ? [{ role: 'user', content: `我以前主动确认留下过这些记录，仅在与现在有关时再提：${remembered}` }] : []), ...modelHistory(6, allowed)];
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -4850,15 +4867,16 @@ function reply(raw){
         const data = await response.json();
         const reply = safeModelReply(data.reply, message);
         if (!reply) return finish(localCompanionReply(message), '诺诺已在本机回应你。');
-        return finish(reply, '诺诺听到了。');
+        return finish(reply, '诺诺听到了。', allowed);
       } catch {
         if (!isCurrent()) return '';
+        if (!chat) state.longMemory = loadDialogueMemory();
         let modelReply = '';
         try { modelReply = safeModelReply(await askLocalAI(message), message); } catch {}
         if (!isCurrent()) return '';
         return finish(modelReply || localCompanionReply(message), modelReply
           ? '云端暂时没连上，诺诺正在用本机智能模型回应。'
-          : '云端暂时没连上，诺诺已在本机回应你。');
+          : '云端暂时没连上，诺诺已在本机回应你。', modelReply && localMemories());
       } finally {
         clearTimeout(timeout);
         if (activeChat === controller) activeChat = null;
