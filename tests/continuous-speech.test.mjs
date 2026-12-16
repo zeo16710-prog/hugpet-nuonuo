@@ -45,11 +45,48 @@ test('a spoken pause can follow a fragment, but quotes and ending requests take 
   }
 });
 
+test('recall answers the corrected item and the wish without advancing practice',async()=>{
+  const d=dialogue();
+  await d.send('他拿走了我的彩笔');
+  await d.send('你听错了我说的是铅笔合');
+  await d.send('我想把它拿回来');
+  const prev=d.state.practice;
+  assert.match(await d.send('那你还记得他拿走了什么吗'),/铅笔盒/);
+  assert.match(await d.send('你还记得我想要什么吗'),/铅笔盒拿回来/);
+  assert.match(await d.send('我刚才说的是彩笔吗'),/铅笔盒/);
+  assert.equal(prev,d.state.practice);
+  assert.match(await d.send('我该怎么跟他说呀'),/铅笔盒还给我/);
+  await d.send('换个话题我想听一个故事');
+  assert.doesNotMatch(await d.send('那你还记得他拿走了什么吗'),/铅笔盒|彩笔/);
+});
+
+test('recall distinguishes a stated preference from the event and from a rejected guess',async()=>{
+  for(const [line,expected] of [
+    ['我不想借给他',/不想把橡皮借出去/],['我想让他下次先问我',/橡皮.*先问/],
+    ['我又想让他先问我又想拿回来',/拿回橡皮.*先问/],['我想让他还给我',/橡皮拿回来/]
+  ]){
+    const d=dialogue();
+    await d.send('他借了我的橡皮');
+    assert.doesNotMatch(await d.send('那你还记得他拿走了什么吗'),/拿走|抢/);
+    assert.match(await d.send('你知道我想怎么办吗'),/不确定/);
+    await d.send(line);
+    assert.match(await d.send('诺诺你还记得我想怎么样吗'),expected,line);
+    assert.match(await d.send('我刚才说的是橡皮吗'),/嗯，是橡皮/);
+    await d.send('不是不是你听错了');
+    assert.doesNotMatch(await d.send('我刚才说的是什么东西呀'),/橡皮/);
+    await d.send('我说的是我的水杯');
+    assert.match(await d.send('你还记得我想要什么吗'),/水杯.*不确定/);
+    await d.send('不对不是他拿的');
+    assert.doesNotMatch(await d.send('那你还记得他拿走了什么吗'),/水杯/);
+  }
+});
+
 test('spoken item corrections remember the affirmed noun through the request to practise',async()=>{
   for(const [words,item] of [
     ['不对不对我说的是橡皮不是彩笔','橡皮'],
     ['我说反了是水杯不是彩笔','水杯'],
     ['你听错了我说的是铅笔合','铅笔盒'],
+    ['你听错了我说的是铅笔河','铅笔盒'],
     ['他拿走的是我的尺子','尺子'],
     ['不是彩笔是我的橡皮擦','橡皮擦']
   ]){
