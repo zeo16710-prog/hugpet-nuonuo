@@ -5630,6 +5630,19 @@ function reply(raw){
         if (priorFacts?.countAlong && /^(?:那|好呀?)?你?(?:能不能|能|可以)?陪我数数[吗么吧]?$/.test(command)) {
           return finish('好呀，咱们一起数。一，二，三，四，五。', '诺诺听到了。');
         }
+        if (voiceChat && /^(?:你还?在听我(?:说话|说|讲|讲话)?|你有(?:没有)?在听我(?:说话|说|讲)?)[吗么嘛]?$/.test(command)) {
+          return finish('我在听，你慢慢说。', '诺诺听到了。', null, priorFacts);
+        }
+        if (voiceChat && /^(?:你(?:刚才)?说的(?:那个|那句|话)?)?我(?:没(?:有)?听懂|听不懂)(?:你(?:刚才)?(?:在)?说(?:的|什么))?[呀啊]?$/.test(command)) {
+          const {cloud,shape,animal,nickname,items} = priorFacts?.sharing || {};
+          const game = priorFacts?.group?.activity;
+          const line = cloud ? '我是在想象云的形状。' + (shape ? '你说它像' + shape + '。' : '') :
+            animal && nickname ? nickname + '就是你说的' + animal + '。' :
+            items?.length ? '我说的是你刚学会的' + items.at(-1) + '。' :
+            game ? '我刚才说的是一起' + game + '这件事。' :
+            '我刚才没说清楚。你可以告诉我是哪个词，我换个说法。';
+          return finish(line, '诺诺听到了。', null, priorFacts);
+        }
         const shared = voiceChat && state.sharingTurn?.(command, priorFacts?.sharing);
         if (shared) {
           state.practice = null;
@@ -6227,7 +6240,7 @@ function reply(raw){
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
-            callModule = await import('./speech/call.mjs?v=8');
+            callModule = await import('./speech/call.mjs?v=9');
             if (document.hidden || !input.isConnected) return;
             callButton.textContent = '开麦聊天';
             callButton.dataset.confirm = 'yes';

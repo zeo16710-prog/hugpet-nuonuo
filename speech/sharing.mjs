@@ -17,6 +17,11 @@ function observation(s, previous) {
   const {animal,nickname} = previous;
   const subject = nickname || animal;
   const say = (reply,update) => ({reply,facts:{sharing:{...previous,...update}}});
+  const place = /^(?:其实)?[它他她]在(树下|草地上|树上|花盆里|石头上|窗台上|草丛里|水里)不是在(?:树下|草地上|树上|花盆里|石头上|窗台上|草丛里|水里)$/.exec(s);
+  if (place) return say('哦，' + subject + '在' + place[1] + '。',{place:place[1]});
+  if (previous.place && /^(?:你还?记得)?[它他她]在哪(?:儿|里)?[吗么]?$/.test(s)) {
+    return say('你说' + subject + '在' + previous.place + '。');
+  }
   const named = /^我给[它他她](?:起|取)了(?:一)?个名字叫([\u4e00-\u9fff]{1,5})$/.exec(s);
   if (named) return say(animal + '有名字啦，叫' + named[1] + '！',{nickname:named[1]});
   if (/^(?:你还?记得)?[它他她]叫什么(?:名字)?[吗么]?$/.test(s)) {
@@ -39,11 +44,38 @@ function observation(s, previous) {
   return null;
 }
 
+// A comparison belongs to the cloud. Do not turn “looks like” into
+// an assertion about a real object, or claim to see what the child sees.
+function cloudTurn(s, prior) {
+  const say = (reply,shape) => ({reply,facts:{sharing:{cloud:true,shape}}});
+  if (/^我(?:刚才)?(?:看见|看到|发现)(?:了)?(?:天上有|天空中有)?一朵(?:白云|云朵?)$/.test(s)) {
+    return say('天上有一朵云呀，我跟着你一起想象。');
+  }
+  if (!prior?.cloud) return null;
+  const shape = /^(?:后来|风[一易]吹)?(?:[它他她]|那朵云)?(?:看起来|又|就)?(?:像|变成|变得像)(?:一?[个各条艘只座块朵])?(小?船|大?面包|小?兔子|大?象|小?猫|小?狗|小?鱼|小?鸟|棉花糖|城堡|恐龙|小?汽车|大?山)了?$/.exec(s);
+  if (shape) {
+    const next = shape[1];
+    return say(prior.shape && prior.shape!==next ?
+      '刚才那朵云像' + prior.shape + '，现在又像' + next + '了！' :
+      '这朵云看着像' + next + '呀。', next);
+  }
+  if (/^我觉得(?:真|挺|特别|很|好)?(?:好玩|有趣)的?$/.test(s)) {
+    return say('看云变来变去，像在玩猜形状的游戏。',prior.shape);
+  }
+  if (/^你觉得(?:[它他她]|那朵云)还?像什么$/.test(s)) {
+    return say('听你这么说，我想到了一只慢慢飘过天空的' + (prior.shape==='小鱼'?'小鲸鱼':'小鱼') + '。',prior.shape);
+  }
+  if (/^你也?(?:看到|看见)那朵云了?[吗么]$/.test(s)) {
+    return say('我看不到你那边的天空，只能听你描述，再想象它的样子。',prior.shape);
+  }
+  return null;
+}
+
 export function sharingTurn(command, prior) {
   const s = command.replace(/[啊呀呢啦]$/, '');
-  const seen = observation(s,prior);
+  const seen = observation(s,prior) || cloudTurn(s,prior);
   if (seen) return seen;
-  if (prior?.animal) prior = undefined;
+  if (prior?.animal || prior?.cloud) prior = undefined;
   const say = (reply, changes) => ({reply, facts:{sharing:{...prior,...changes}}});
   const items = prior?.items || [];
   const last = items.at(-1);

@@ -1124,6 +1124,33 @@ test('screen spoken model output before saving it or asking a second question',a
   assert.doesNotMatch(JSON.stringify(d.state.cloudHistory),/我刚才也看到过|cloud|它像什么/);
 });
 
+test('voice checks distinguish who listens and preserve the animal during a clarification',async()=>{
+  const d=dialogue();
+  await d.send('今天我看到了一只小松鼠');
+  await d.send('我给它取了个名字叫果果');
+  assert.match(await d.send('其实他在树下，不是在草地上'),/果果在树下/);
+  assert.match(await d.send('你在听我说话吗'),/我在听/);
+  assert.match(await d.send('我听不懂你在说什么'),/果果.*小松鼠/);
+  assert.match(await d.send('你还记得它在哪里吗'),/果果在树下/);
+  assert.match(await d.send('你还记得它叫什么名字吗'),/果果/);
+  for(const quote of ['我问她你在听我说话吗','他跟我说我没有听懂','他说他在听我说话']) {
+    assert.doesNotMatch(await dialogue().send(quote),/我在听，你慢慢说|我刚才没说清楚/);
+  }
+});
+
+test('spoken comparisons keep the original referent apart from imagined shapes',async()=>{
+  const d=dialogue();
+  await d.send('我看见天上有一朵云');
+  assert.match(await d.send('他看起来像各大面包'),/云.*像大面包/);
+  assert.match(await d.send('风易吹它就变成小船了'),/云像大面包.*像小船/);
+  assert.match(await d.send('你觉得它还像什么'),/想到/);
+  assert.match(await d.send('你说的那个我没听懂'),/想象云.*小船/);
+  assert.match(await d.send('你也看到那朵云了吗'),/看不到/);
+  await d.send('换个话题给我讲个故事吧');
+  assert.doesNotMatch(await d.send('我没听懂'),/小船/);
+  assert.equal(sharingTurn('它看起来像一只小兔子'),null);
+});
+
 test('spoken model prompt includes the story interruption guidance only for a conversation',()=>{
   const opts={spoken:true,stage:'chat',message:'然后呢然后呢',history:[{role:'assistant',content:'小兔在山上。'}]};
   assert.match(buildMessages(opts)[0].content,/只往下讲一小段/);
