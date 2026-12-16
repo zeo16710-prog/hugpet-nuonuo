@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {createHash} from 'node:crypto';
-import {segmenter} from '../speech/call.mjs';
+import {segmenter,sharingTurn} from '../speech/call.mjs';
 import {features, downsample} from '../speech/features.mjs';
 import {buildMessages,drawingTurn} from '../nono-brain.mjs';
 import {decodeTurn} from '../speech/engine.mjs';
@@ -12,7 +12,7 @@ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const code=html.slice(html.indexOf('function safeModelReply('),html.indexOf('function renderIntro('))
   +html.slice(html.indexOf('function rewindDialogue('),html.indexOf('function showVoiceKeyboard('));
 function dialogue(overrides={}){
-  const state={stage:'chat',voiceLocal:true,source:'voice',cloudHistory:[],drawingTurn};
+  const state={stage:'chat',voiceLocal:true,source:'voice',cloudHistory:[],drawingTurn,sharingTurn};
   const env={state,flow:{isConnected:true},localAIEnabled:()=>false,...overrides};
   return runInNewContext(code+'({state,send:text=>askCloud(text,{}),spokenControl,wantsPause,collectSpokenWords})',env);
 }
@@ -1050,6 +1050,46 @@ test('a corrected game can be recalled even if who invites whom has changed twic
   assert.match(await d.send('我刚才说的是什么游戏'),/没听清/);
   assert.match(await d.send('我说的是踢毽子'),/踢毽子/);
   assert.match(await d.send('我刚才说的是什么游戏'),/踢毽子/);
+});
+
+test('local voice shares good news and recalls a skill after uncertainty and a noisy continuation',async()=>{
+  const d=dialogue();
+  await d.send('我今天特别开心');
+  assert.match(await d.send('你猜发生了什么事情'),/猜/);
+  assert.match(await d.send('我学会其自行车了'),/骑自行车/);
+  assert.match(await d.send('刚开始我有一点害怕'),/害怕/);
+  assert.doesNotMatch(await d.send('后来爸爸来松手了我还在往前急'),/买|新车|兴奋|bike/);
+  assert.match(await d.send('你记得我今天学会了什么吗'),/骑自行车/);
+  assert.match(await d.send('我不想让你一直问问题'),/问得太多/);
+  assert.match(await d.send('我妈妈也看见了'),/妈妈.*骑自行车/);
+  assert.match(await d.send('你会替我开心吗'),/骑自行车.*开心/);
+  await d.send('换个话题给我讲个故事吧');
+  assert.doesNotMatch(await d.send('你记得我今天学会了什么吗'),/自行车/);
+});
+
+test('a second accomplishment can be corrected or withdrawn independently',async()=>{
+  const d=dialogue();
+  await d.send('我终于学会了游泳');
+  assert.match(await d.send('我练了好多遍才学会的'),/练了.*游泳/);
+  await d.send('我还学会了拍皮球');
+  assert.match(await d.send('那我学会了哪两样'),/游泳和拍皮球/);
+  assert.match(await d.send('我不是学会了游泳，是学会了滑冰'),/滑冰/);
+  assert.match(await d.send('我还没学会，刚刚说错了'),/滑冰还没学会/);
+  assert.equal(await d.send('你记得我学会什么了吗'),'你说你学会了拍皮球。');
+});
+
+test('a wish, somebody else’s skill or a negation is not a personal achievement',async()=>{
+  for(const s of ['我今天没有学会骑车','我弟弟学会骑车了','我想学会骑车']){
+    const d=dialogue();
+    assert.doesNotMatch(await d.send(s),/替你高兴/);
+    assert.doesNotMatch(await d.send('你记得我学会什么了吗'),/你学会了骑车/);
+  }
+  for(const s of ['他说我学会跳绳了','我差点就学会跳绳了','要是我学会了跳绳','我学会了跳绳吗']) {
+    assert.equal(sharingTurn(s),null);
+  }
+  const d=dialogue();
+  d.state.source='keyboard';
+  assert.doesNotMatch(await d.send('我终于学会了游泳'),/替你高兴/);
 });
 
 test('spoken model prompt includes the story interruption guidance only for a conversation',()=>{

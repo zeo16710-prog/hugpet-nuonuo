@@ -5601,10 +5601,13 @@ function reply(raw){
         if (spokenControl(message) === 'hold') {
           return finish('嗯，我听着。', '可以接着说。');
         }
-        if (voiceChat && /^(?:你(?:能不能|可以)?先?(?:别|不要|不用)(?:再|一直|老是)?问我?了?(?:你?先?听我(?:说|讲)(?:完)?(?:就好|就行)?)?|(?:我只想让你|你先?)听我(?:说|讲)(?:完)?(?:就好|就行))(?:好吗|好不好|吧)?$/.test(command)) {
+        const tooMany = /^(?:我不想让你|你为什么|你怎么)(?:再|一直|老是|总是)问(?:我|问题|我问题)了?[呀啊]?$/.test(command);
+        const justListen = /^你(?:能|可以|能不能)?先?听听我(?:讲|说)(?:话)?[吗么]?$/.test(command);
+        if (voiceChat && (tooMany || justListen || /^(?:你(?:能不能|可以)?先?(?:别|不要|不用)(?:再|一直|老是)?问我?了?(?:你?先?听我(?:说|讲)(?:完)?(?:就好|就行)?)?|(?:我只想让你|你先?)听我(?:说|讲)(?:完)?(?:就好|就行))(?:好吗|好不好|吧)?$/.test(command))) {
           listenOnly = true;
           if (state.practice) state.practice = {...state.practice,step:'listen'};
-          return finish('好，我先不问了。你慢慢讲。', '诺诺听到了。', null, priorFacts);
+          const line = tooMany ? '刚才我问得太多了。现在换我听。' : justListen ? '嗯，我听着。' : '好，我先不问了。你慢慢讲。';
+          return finish(line, '诺诺听到了。', null, priorFacts);
         }
         if (listenOnly && (asksForIdeas(command) || asksHowToInvite(command, priorFacts?.group) || asksForStory(command) || wantsNewTopic(command) ||
             /^(?:那|现在)?(?:我(?:要|该|可以)?怎么(?:办|开口|说|跟[他她]们?说)|你(?:可以问|来问|问我|能不能帮|帮我|觉得|会不会|喜欢))/.test(command))) listenOnly = false;
@@ -5615,6 +5618,11 @@ function reply(raw){
         }
         if (priorFacts?.countAlong && /^(?:那|好呀?)?你?(?:能不能|能|可以)?陪我数数[吗么吧]?$/.test(command)) {
           return finish('好呀，咱们一起数。一，二，三，四，五。', '诺诺听到了。');
+        }
+        const shared = voiceChat && state.sharingTurn?.(command, priorFacts?.sharing);
+        if (shared) {
+          state.practice = null;
+          return finish(shared.reply, '诺诺听到了。', null, shared.facts);
         }
         const groupPlay = state.voiceLocal && spokenGroupPlay(command, priorFacts?.group);
         if (groupPlay) {
@@ -6208,7 +6216,7 @@ function reply(raw){
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
-            callModule = await import('./speech/call.mjs?v=6');
+            callModule = await import('./speech/call.mjs?v=7');
             if (document.hidden || !input.isConnected) return;
             callButton.textContent = '开麦聊天';
             callButton.dataset.confirm = 'yes';
@@ -6246,6 +6254,7 @@ function reply(raw){
           async onWords(text) {
             if (!valid()) return false;
             state.drawingTurn = callModule.drawingTurn;
+            state.sharingTurn = callModule.sharingTurn;
             state.voiceLocal = true;
             state.source = 'voice';
             mode.textContent = '本次聊天在本机回复 · 不存入足迹';
