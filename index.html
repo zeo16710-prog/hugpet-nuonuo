@@ -3946,6 +3946,7 @@ function reply(raw){
       next: { title: '先试哪一个小动作？', label: '一起想办法 · 第二步', progress: 88, key: 'nextStep', line: '选一个很小、真的做得到的动作就好。', options: [['想一句可以说的话','我可以先说……'],['想一个暂停的办法','如果需要停一下，我可以……'],['想一位可以帮忙的大人','我可以去找……']] }
     };
     let activeVoiceCapture = null;
+    let activeCall = null;
     let activeRecognition = null;
     let recognitionTimer = 0;
     function detachRecognition() {
@@ -3982,9 +3983,10 @@ function reply(raw){
       capture.stream?.getTracks().forEach(track => track.stop());
     }
     function hasVoiceActivity() {
-      return Boolean(activeVoiceCapture || voicePermissionPending || voiceTranscriptionController || activeRecognition);
+      return Boolean(activeCall || activeVoiceCapture || voicePermissionPending || voiceTranscriptionController || activeRecognition);
     }
     function handleVoicePageHide() {
+      activeCall?.stop();
       const interrupted = hasVoiceActivity();
       voiceRequestToken++;
       const current = detachRecognition();
@@ -4066,7 +4068,7 @@ function reply(raw){
       if (localAI.ready) return Promise.resolve(localAI.profile === profile);
       if (localAI.loading && localAI.initPromise) return localAI.initPromise;
       if (!localAI.worker) {
-        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-3', { type: 'module' });
+        const worker = new Worker('./nono-local-model.worker.js?v=nono-brain-4', { type: 'module' });
         localAI.worker = worker;
         worker.onmessage = event => {
           if (worker !== localAI.worker) return;
@@ -4123,7 +4125,7 @@ function reply(raw){
         });
         try {
           const memory = localMemories();
-          localAI.worker.postMessage({ type: 'chat', id, message, history: modelHistory(8, memory), memory, profile: localAI.profile || savedLocalProfile(), stage: state.stage });
+          localAI.worker.postMessage({ type: 'chat', id, message, history: modelHistory(8, memory), memory, profile: localAI.profile || savedLocalProfile(), stage: state.stage, spoken: state.source === 'voice' });
         } catch { localAI.worker.onerror(); }
       });
     }
@@ -4193,8 +4195,8 @@ function reply(raw){
       resumeApprovedModel();
       setTimeout(() => flow.querySelector('.listening-start')?.focus(), 0);
     }
-    function speakListeningLine(text) {
-      if (!text || !window.speechSynthesis) return;
+    function speakListeningLine(text, done, slow = false) {
+      if (!text || !window.speechSynthesis) return done?.(false);
       try {
         window.__hugpetAudio?.pause();
         window.speechSynthesis.cancel();
@@ -4203,9 +4205,14 @@ function reply(raw){
         utterance.lang = 'zh-CN';
         window.hugpetTune?.(utterance);
         utterance.rate = Math.min(.96, utterance.rate || .9);
+        if (slow) utterance.rate *= .82;
         utterance.volume = .9;
+        if (done) {
+          utterance.onend = () => done(true);
+          utterance.onerror = () => done(false);
+        }
         window.speechSynthesis.speak(utterance);
-      } catch {}
+      } catch { done?.(false); }
     }
     // Each submitted step contributes one user/assistant pair. Re-entering
     // a step must not feed its previous answer or abandoned branches back in.
@@ -4231,8 +4238,19 @@ function reply(raw){
       return /^(?:不(?:太)?想(?:再|继续)?(?:说|聊|讲)(?:话|这个|这件事|下去)?|不(?:说|讲|聊)|(?:别|不要)(?:再)?问(?:我)?|暂?停一下|歇一会儿?|想安静一会儿?)$/.test(s) ||
         /^(?:(?:说|讲|聊)?到这(?:里|儿)?|(?:说|讲|聊)完|(?:下次|改天|以后)再(?:说|讲|聊))$/.test(s);
     }
+    function spokenControl(message) {
+      const s = String(message).replace(/[，,。！!？?～~…\s]/g,'')
+        .replace(/^(?:嗯+|那个|那)?(?:诺诺)?/,'').replace(/(?:好不好|好吗|可以吗|行吗|呀|吧|呢|啊|吗)$/,'');
+      if (/^(?:好啦|好了|好吧|那就|行了|算啦|就这样|那)?(?:诺诺)?(?:我们|我)?(?:今天|现在)?(?:先)?(?:不聊了|不说了|不太?想(?:再)?(?:聊天|说话|聊|说)了|聊到这儿?|到这(?:里|儿)?|再见|拜拜|停止对话|结束对话|关掉麦克风|停止录音|停一下|停)$/.test(s)) return 'stop';
+      if (/^(?:等一下|等等|等会儿)?(?:我还没(?:有)?(?:说|讲)完|先听我说完|等我说完|让我说完|你先别说话|别打断我)$/.test(s)) return 'hold';
+      if (/^(?:我没听清楚?)?(?:你能不能|能不能|你可以|请你|麻烦你|你)?(?:说慢一点|说慢点|慢一点说|慢点说|说得慢一点|再慢点说一遍)$/.test(s)) return 'slow';
+      if (/^(?:我没听清楚?|你刚才说什么(?:了|来着)?|刚才说了什么)$/.test(s) ||
+          /^(?:我没听清楚?)?(?:你能不能|能不能|你可以|请你|麻烦你|你)?(?:再说一遍|再讲一遍|重复一遍|再说一次|再念一遍)$/.test(s)) return 'repeat';
+      return '';
+    }
     function wantsPause(message) {
       if (pauseCommand(message)) return true;
+      if (state.source === 'voice' && spokenControl(message) === 'stop') return true;
       // A child can finish a story and ask to stop in the same breath.
       // Keep reported speech, hypothetical examples and plans in the story.
       const text = String(message || '').trim().replace(/[。！!～~…]+$/,'');
@@ -4632,7 +4650,10 @@ function reply(raw){
     function disputeItem(value, correction = false) {
       const s = String(value || '').replace(/[，,。！!？?、\s]/g, '');
       const name = '彩色铅笔|彩笔|铅笔盒|文具盒|铅笔|橡皮擦|橡皮|玩具车|小汽车|玩具|积木|贴纸|画笔|水彩笔|书包|绘本|书|本子|东西|笔袋|钢笔|水杯|尺子|笔(?!记|友)';
-      if (correction) return new RegExp('(?:不是.{1,8}是|说错了是|我说的是|其实是)(?:我的)?(' + name + ')(?:啦|呀|啊)?$').exec(s)?.[1] || '';
+      if (correction) {
+        const first = state.source === 'voice' && new RegExp('^(?:我是说|我说的是|或是说|是)?(' + name + ')不是(?:' + name + ')$').exec(s);
+        return first?.[1] || new RegExp('(?:不是.{1,8}是|说错了是|我说的是|其实是)(?:我的)?(' + name + ')(?:啦|呀|啊)?$').exec(s)?.[1] || '';
+      }
       if (/(?:没有|没|不是|从不|不许|不要|别|不会|不能|要是|如果|假如)(?:再|他|她)?(?:拿|抢|藏|用|借)|我让|我同意|我借给|我请|帮我拿|帮我抢|我自己/.test(s)) return '';
       const subject = '(?:他|她|别人|同学|朋友|同桌|有人|小伙伴|哥哥|姐姐|弟弟|妹妹)';
       const action = '(?:抢走|拿走|拿去|藏起|抢|拿|藏|用|借走)';
@@ -4712,6 +4733,9 @@ function reply(raw){
       }
       if (phrase && (practice || (step === 'offer' && yes))) return turn('可以试试：“' + phrase + '”换成你自己的话，你会怎么说？','try',need);
       if (reflect && (decline || both || ask || back)) return turn(reflect + '想一起练一句吗？','offer',need);
+      if (item && !practice && state.source === 'voice' && /拿走|抢走/.test(s)) {
+        return turn('你的' + noun + '被拿走了。后来呢？','clarify','');
+      }
       if (item && !practice) return turn('说到你的' + noun + '，你最想让我听懂的是哪一点？','clarify','');
       if (practice || (step === 'clarify' && /不知道|说不清|想不到/.test(s))) return turn('是想先拿回' + noun + '，还是希望别人先问你？也可以是别的。','choose','');
       return null;
@@ -4972,6 +4996,23 @@ function reply(raw){
       }
       const chat = state.stage === 'chat';
       const words = message.replace(/[，,。！!\s]/g,'');
+      if (chat && state.source === 'voice') {
+        const command = words.replace(/[？?～~…]/g,'').replace(/^(?:嗯+|那个)?(?:诺诺)?/,'');
+        if (spokenControl(message) === 'hold') {
+          return finish('嗯，我听着。', '可以接着说。');
+        }
+        if (/^你(?:能|可以)?听(?:得)?(?:见|到|清)(?:我|我说话)(?:吗|嘛)?$/.test(command)) {
+          return finish('听得见呀，我在这儿。', '诺诺听到了。');
+        }
+        if (/^(?:今天)?我(?:今天)?(?:和|跟)同桌吵架了$/.test(command)) {
+          return finish('你和同桌吵架了呀。你想从哪儿讲起？', '诺诺听到了。');
+        }
+        if (state.practice?.kind === 'belongings' && !state.practice.need && asksForIdeas(command)) {
+          const item = state.practice.noun;
+          state.practice = {...state.practice, step:'try'};
+          return finish('可以先说：“下次拿我的' + item + '，能先问问我吗？”', '诺诺听到了。');
+        }
+      }
       const request = chat && state.practice && (asksForCompany(words) || asksForIdeas(words)) ? '教我说' : message;
       if (chat && asksForStory(message)) state.practice = null;
       const turn = practiceFollowUp(message) || listeningTurn(message) || incidentTurn(request);
@@ -4980,7 +5021,7 @@ function reply(raw){
       status.textContent = '诺诺正在想怎么回应你…';
       // Another tab may have forgotten or restricted a memory since this screen opened.
       if (state.stage !== 'chat') state.longMemory = loadDialogueMemory();
-      if (state.deviceOnly) {
+      if (state.deviceOnly || (chat && state.voiceLocal)) {
         let localReply = '';
         if (localAIEnabled() && localAI.ready) {
           try { localReply = safeModelReply(await askLocalAI(message), message); } catch {}
@@ -5330,6 +5371,7 @@ function reply(raw){
         <div class="listening-conversation" role="log" tabindex="0" aria-label="这次聊天"></div>
         <div class="casual-tools">
           <button type="button" class="casual-topic" aria-label="换个话题，清空当前聊天">换个话题</button>
+          <button type="button" class="casual-call" aria-pressed="false">连续对话</button>
           <button type="button" class="casual-audio">静音</button>
           <button type="button" class="casual-correct" aria-label="停止等待，修改刚才的话" hidden>改一下</button>
           <button type="button" class="listening-replay">再听一遍</button>
@@ -5351,6 +5393,12 @@ function reply(raw){
       const correct = find('.casual-correct');
       const replay = find('.listening-replay');
       const audio = find('.casual-audio');
+      const callButton = find('.casual-call');
+      const mode = find('.casual-mode');
+      const normalMode = mode.textContent;
+      const privacy = find('.listening-privacy');
+      const normalPrivacy = privacy.textContent;
+      state.voiceLocal = false;
       let readAloud = true;
       try { readAloud = localStorage.getItem('hugpet.chatSound') !== 'off'; } catch {}
       function updateAudio() {
@@ -5358,6 +5406,7 @@ function reply(raw){
         audio.setAttribute('aria-label', readAloud ? '关闭自动朗读' : '开启自动朗读');
       }
       if (!window.speechSynthesis) audio.hidden = replay.hidden = true;
+      callButton.hidden = !window.speechSynthesis || !window.Worker || !navigator.mediaDevices?.getUserMedia;
       updateAudio();
       audio.onclick = () => {
         readAloud = !readAloud;
@@ -5420,6 +5469,8 @@ function reply(raw){
         state.supportOpen = false;
         state.practice = null;
         handleVoicePageHide();
+        state.voiceLocal = false;
+        mode.textContent = normalMode;
         input.value = state.chatText = state.cloudReply = '';
         resetVoiceButton();
         voiceDrafts.delete(input);
@@ -5431,12 +5482,13 @@ function reply(raw){
         starters();
         if (readAloud) speakListeningLine(lastLine);
       }
-      async function advance(value) {
+      async function advance(value, call = null, spoken = false) {
         if (pending || !input.isConnected) return;
         const text = value.trim();
+        state.source = spoken || call ? 'voice' : 'typed';
         if (reviewLongInput(input, status, text)) return;
         if (!text) { status.textContent = '可以打几个字，或者点上面的话筒。'; return; }
-        handleVoicePageHide();
+        if (!call) handleVoicePageHide();
         window.speechSynthesis?.cancel();
         input.value = state.chatText = '';
         voiceDrafts.delete(input);
@@ -5453,6 +5505,7 @@ function reply(raw){
         setPending(null);
         lastLine = reply;
         bubble('assistant', reply);
+        if (call) return reply;
         if (readAloud) speakListeningLine(reply);
       }
       function interruptForTyping() {
@@ -5483,7 +5536,90 @@ function reply(raw){
       replay.onclick = () => {
         if (!hasVoiceActivity()) speakListeningLine(lastLine);
       };
-      mic.onclick = () => listen(input, status, 'chatText', advance);
+      let callModule;
+      function resetCallButton() {
+        callButton.textContent = '连续对话';
+        callButton.setAttribute('aria-pressed','false');
+        privacy.textContent = normalPrivacy;
+        find('.casual-sheet')?.classList.remove('is-calling');
+        audio.disabled = replay.disabled = false;
+        resetVoiceButton();
+      }
+      callButton.onclick = async () => {
+        if (activeCall) return activeCall.stop();
+        if (pending || hasVoiceActivity() || input.value.trim()) {
+          status.textContent = '先把刚才那句话说完，或等诺诺回答。';
+          return;
+        }
+        if (!readAloud) {
+          status.textContent = '请先点「开声音」，才能听见诺诺。';
+          return;
+        }
+        if (callButton.dataset.confirm !== 'yes') {
+          privacy.textContent = '请和家长确认后开麦。首次约 38 MB，本机听写和回复，系统朗读可能联网。';
+          status.textContent = '说“不聊了”或点停止就能关麦。';
+          callButton.disabled = true;
+          try {
+            callModule = await import('./speech/call.mjs');
+            if (document.hidden || !input.isConnected) return;
+            callButton.textContent = '开麦聊天';
+            callButton.dataset.confirm = 'yes';
+          } catch { status.textContent = '暂时无法准备连续对话，请检查网络。'; }
+          finally { callButton.disabled = false; }
+          return;
+        }
+        delete callButton.dataset.confirm;
+        window.speechSynthesis.cancel();
+        callButton.textContent = '停止';
+        callButton.setAttribute('aria-pressed','true');
+        audio.disabled = replay.disabled = true;
+        find('.casual-sheet').classList.add('is-calling');
+        privacy.textContent = '只在本机听写。说“不聊了”或点停止就能关麦。';
+        mode.textContent = '连续对话 · 本机听写和回复 · 不存入足迹';
+        const call = activeCall = {};
+        const valid = () => activeCall === call && input.isConnected && !document.hidden;
+        function signal(message) {
+          if (!valid()) return;
+          status.textContent = message;
+          mic.querySelector('strong').textContent = message.startsWith('我在听') ? '诺诺在听' : '连续对话中';
+          mic.querySelector('small').textContent = '点这里停止';
+          mic.setAttribute('aria-pressed','true');
+        }
+        call.stop = callModule.startCall({
+          onStatus: signal,
+          async onWords(text) {
+            if (!valid()) return false;
+            state.voiceLocal = true;
+            mode.textContent = '本次聊天在本机回复 · 不存入足迹';
+            const command = spokenControl(text);
+            if (command === 'hold') return true;
+            const repeat = command === 'repeat' || command === 'slow';
+            const line = repeat ? lastLine : await advance(text, call);
+            if (!line || !valid()) return false;
+            const end = state.supportOpen || wantsPause(text);
+            signal(end ? '说完这句就结束。' : '诺诺说完，会接着听。');
+            const spoken = await new Promise(resolve => speakListeningLine(line, resolve, command === 'slow'));
+            if (!valid()) return false;
+            if (!spoken) throw Error('speech_failed');
+            if (end) status.textContent = '连续对话已停止。';
+            return !end;
+          },
+          onStop(reason) {
+            if (activeCall !== call) return;
+            activeCall = null;
+            interruptTurn();
+            window.speechSynthesis.cancel();
+            if (!input.isConnected) return;
+            resetCallButton();
+            if (!state.voiceLocal) mode.textContent = normalMode;
+            if (reason) status.textContent = reason;
+          }
+        });
+      };
+      mic.onclick = () => {
+        if (activeCall) return activeCall.stop();
+        listen(input, status, 'chatText', words => advance(words, null, true));
+      };
       input.addEventListener('input', () => {
         interruptForTyping();
         mic.querySelector('small').textContent = voiceHint(input);
@@ -6007,6 +6143,11 @@ function reply(raw){
 .casual-sheet .casual-tools button[hidden]{display:none}
 @media(max-width:360px){.casual-sheet .casual-tools button{padding-inline:10px!important;font-size:12px!important}.casual-starters button{padding-inline:7px;font-size:11px}}
 .casual-sheet .casual-tools{display:flex;justify-content:space-between;gap:8px;margin:5px 0 9px}
+.casual-sheet .casual-tools:has(.casual-call:not([hidden])){gap:4px}
+.casual-sheet .casual-tools:has(.casual-call:not([hidden])) button{padding-inline:clamp(4px,1.8vw,10px)!important;white-space:nowrap}
+.casual-sheet .casual-tools .casual-call{color:#fff;background:#765ca4;border-color:#765ca4}
+.casual-sheet .casual-tools .casual-call[aria-pressed=true]{background:#8a465e;border-color:#8a465e}
+.casual-sheet.is-calling :is(.listening-input,.casual-starters,.casual-portrait){display:none}
 .casual-sheet .casual-tools button{min-height:40px;border-radius:15px;background:#f3edf5;border:1px solid #ebe1ef;color:#67547a;padding:8px 14px;margin:0;font-size:13px;font-weight:600}
 .casual-sheet .listening-input{margin:5px 0 0;align-items:center;grid-template-columns:minmax(0,1fr) auto}
 .casual-sheet .listening-input textarea{width:100%;min-width:0;max-height:74px;line-height:1.5}

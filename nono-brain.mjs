@@ -17,7 +17,7 @@ const stageGuidance = new Map([
   ['next', '这是孩子自己选的小行动。回应这一步，不再加任务或追问。'],
 ]);
 
-export function buildMessages({ message, history = [], memory = [], profile = 'lite', stage }) {
+export function buildMessages({ message, history = [], memory = [], profile = 'lite', stage, spoken = false }) {
   const current = String(message || '').trim().slice(0, 180);
   if (!current) throw new Error('empty_message');
   const turns = (Array.isArray(history) ? history : [])
@@ -31,7 +31,8 @@ export function buildMessages({ message, history = [], memory = [], profile = 'l
   const context = memories.length ? `\n孩子主动确认保留的过往记录（可能与本次无关）：${JSON.stringify(memories)}` : '';
   const guidance = stageGuidance.get(stage);
   const instruction = guidance ? '\n' + guidance + '留意“不喜欢”等否定说法。孩子改口时以新的说法为准。' : '';
-  return [{ role: 'system', content: SYSTEM_PROMPT + instruction + context }, ...turns, { role: 'user', content: current }];
+  const voice = spoken ? '\n这是语音聊天，孩子说的话可能没有标点。用一两句能直接念出来的短句，不用列表、括号和表情符号。孩子说“他”“那个”“后来呢”时接住上句话。听不准时只确认一个词，不猜名字或细节。改口时保留否定词。孩子没说完就等，不抢着总结。' : '';
+  return [{ role: 'system', content: SYSTEM_PROMPT + instruction + voice + context }, ...turns, { role: 'user', content: current }];
 }
 
 export function cleanReply(result) {
