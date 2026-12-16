@@ -866,6 +866,23 @@ test('a follow-up stays in the local story only while the story is active',async
   assert.match(await d.send('我还想听你继续讲'),/荷叶/);
 });
 
+test('spoken play follows the named activity without deciding how peers feel',async()=>{
+  for (const [opening,game] of [['下课的时候他们去完了没叫我','跳绳'],['课间她们出去玩了没叫上我','打羽毛球']]) {
+    const d=dialogue();
+    assert.match(await d.send(opening),/没叫上你/);
+    assert.ok((await d.send('他们去'+game+'了')).includes(game));
+    assert.match(await d.send('我一直在旁边看了很久'),/看了好久/);
+    assert.ok((await d.send('我也想一起玩')).includes(game));
+    assert.match(await d.send('可是我怕他们不要我'),/担心/);
+    assert.match(await d.send('你觉得他们是不是不喜欢我了'),/还不知道/);
+    assert.match(await d.send('她们还会跟我玩吗'),/还不知道/);
+    assert.ok((await d.send('我刚才说的是什么游戏')).includes(game));
+    assert.ok((await d.send('那我怎么开口呀')).includes(game));
+    assert.match(await d.send('换个话题给我讲个故事吧'),/月亮/);
+    assert.ok(!(await d.send('我刚才说的是什么游戏')).includes(game));
+  }
+});
+
 test('spoken model prompt includes the story interruption guidance only for a conversation',()=>{
   const opts={spoken:true,stage:'chat',message:'然后呢然后呢',history:[{role:'assistant',content:'小兔在山上。'}]};
   assert.match(buildMessages(opts)[0].content,/只往下讲一小段/);
