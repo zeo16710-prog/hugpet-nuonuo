@@ -45,6 +45,38 @@ test('a spoken pause can follow a fragment, but quotes and ending requests take 
   }
 });
 
+test('a child can reject coaching without losing the conversation, then ask for just one line',async()=>{
+  for (const line of ['别一直教我怎么说','你能不能别一直教我怎么说？','我现在不想练你听我说就好',
+    '先别给我出主意了','我没让你教我怎么说','我不是要你教我我只是想说一说','你别老问我想不想练',
+    '我刚刚说我不想练了','我不想让你教我怎么说','不想练了你先听我讲']){
+    const d=dialogue();
+    await d.send('他拿走了我的彩笔');
+    await d.send('我想把它拿回来');
+    const answer=await d.send(line);
+    assert.doesNotMatch(answer,/怎么说|试试|请把|[？?]/,line);
+    assert.equal(d.state.practice?.step,'listen',line);
+    assert.match(await d.send('我怕他生气'),/担心/);
+    assert.match(await d.send('你还记得我想要什么吗'),/彩笔拿回来/);
+    const example=await d.send('现在你能教我怎么说了吗');
+    assert.match(example,/彩笔还给我/);
+    assert.doesNotMatch(example,/怎么说|[？?]/);
+  }
+});
+
+test('reports and double negatives are different from asking to stop practice',async()=>{
+  for (const request of ['不是不想练我想试一试','我又想练了','那你还是教我说一句吧']){
+    const d=dialogue();
+    await d.send('他拿走了我的彩笔');
+    await d.send('我想把它拿回来');
+    await d.send('别一直教我怎么说');
+    const prior=d.state.practice;
+    assert.doesNotMatch(await d.send('他跟我说别一直教我怎么说'),/请把|试试/);
+    assert.equal(d.state.practice,prior);
+    assert.match(await d.send(request),/彩笔还给我/,request);
+    assert.match(await d.send('我不想说了'),/停在/);
+  }
+});
+
 test('on-device prompt distinguishes worries only in ongoing voice chat',()=>{
   for(const profile of ['lite','enhanced']){
     const opts={profile,spoken:true,continuous:true,stage:'chat',message:'我怕同桌会生气'};

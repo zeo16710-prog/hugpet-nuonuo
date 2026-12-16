@@ -4625,6 +4625,8 @@ function reply(raw){
     function asksForIdeas(words) {
       // Only a direct, complete request can turn listening back into a demonstration.
       const s = words.replace(/^(?:诺诺)?(?:那|现在|这次)?/,'').replace(/(?:了|吧|吗|呢|啊|呀|好吗|好不好)?[?？]*$/,'');
+      if (state.stage === 'chat' && state.voiceLocal && state.source === 'voice' &&
+          /^(?:我(?:现在|又|还是)想练(?:一下|一练)?|不是不想练我想试一试|你(?:还是|能不能|能|可以)?教我(?:说一句|怎么说)了?)$/.test(s)) return true;
       return /^(?:你)?(?:有|有没有)(?:什么)?好?(?:办法|主意|建议)$/.test(s) ||
         /^(?:你)?(?:现在)?(?:能不能|可以|可不可以|能)?(?:给我(?:出个|出一个|出点|一个|点|一些)(?:主意|建议)|教我怎么说)$/.test(s) ||
         /^我(?:现在)?想听听?你(?:的)?(?:建议|主意|办法)$/.test(s) ||
@@ -4838,6 +4840,7 @@ function reply(raw){
       if (step === 'try' && !practice && /请|我还在用|下次|先问|还我|还给我|我不想借/.test(s) && !/不是|其实|我想要|不对|我想改/.test(s)) {
         return turn('这句话把你的意思说出来了。可以先在这里练，想不想当面说由你决定。','said');
       }
+      if (spoken && phrase && practice && step === 'listen') return turn('可以这样说：“' + phrase + '”','try',need);
       if (phrase && (practice || (step === 'offer' && yes))) return turn('可以试试：“' + phrase + '”换成你自己的话，你会怎么说？','try',need);
       if (reflect && (decline || both || ask || back)) return turn(reflect + '想一起练一句吗？','offer',need);
       if (item && !practice && state.source === 'voice' && /拿走|抢走/.test(s)) {
@@ -4893,6 +4896,20 @@ function reply(raw){
       return state.stage === 'chat' && state.practice?.kind === 'listening';
     }
     function listeningPreference(s) {
+      // A negative request can include the whole phrase “教我怎么说”.
+      // Resolve it before the practice handler looks for those words.
+      if (state.stage === 'chat' && state.voiceLocal && state.source === 'voice') {
+        const words = s.replace(/[?？]/g,'').replace(/(?:好不好|好吗|行吗|可以吗|啦|呀|啊|吗)$/,'');
+        if (/^(?:你(?:能不能|可以|可不可以)?)?先?(?:别|不要)(?:一直|再|老是?|总是?)问我(?:想不想练|要不要练|怎么说)?了?$/.test(words)) {
+          return '好，我先不问了。你想说的时候，我听着。';
+        }
+        const decline = /^(?:(?:你(?:能不能|可以|可不可以)?)?先?(?:别|不用|不要)(?:一直|再|老是?|总是?)?|我(?:没让你|不是要你|不想让你))(?:教我(?:怎么说|说话)?|给我出个?主意|给我建议)了?/;
+        const skip = /^(?:我刚(?:才|刚)说)?我?(?:现在|暂时|先)?不(?:想再?|要)?练了?/;
+        const rest = words.replace(decline.test(words) ? decline : skip,'');
+        if (rest !== words && /^(?:你?先?听我(?:说|讲)(?:就好|就行)?|我只(?:是)?想说一?说)?$/.test(rest)) {
+          return skip.test(words) ? '好，先不练了。你说，我听着。' : '嗯，我先听你说，不出主意。';
+        }
+      }
       const only = /^(?:我)?(?:就|只|只是|就只)想(?:跟你|和你|自己)?(?:说说|讲讲|聊聊|说完|讲完)(?:而已)?(?:你(?:先)?听(?:着|我说|我讲)(?:就好|就行)?)?$/.test(s);
       const wait = /^(?:我(?:只|只是|就)?想让你|你?(?:可以|能不能|能|可不可以)?)先?(?:听我(?:讲|说)(?:完)?|听着|听我说说)(?:就好|就行|吧|吗|好吗|好不好)?[?？]*$/.test(s)
         || /^我(?:只|只是|就)?想让你听$/.test(s);
@@ -4945,6 +4962,10 @@ function reply(raw){
         return listen(repeated ? '嗯，我听错了。哪儿不对？我再听听。' : '嗯，刚才我没听明白。你慢慢说，我先不猜了。', context);
       }
       if (chat && keepsTopic(message)) return listen('好，先不换话题。你接着说，我听着。');
+      if (chat && state.voiceLocal && state.source === 'voice' &&
+          /^(?:[他她]|同学|同桌|朋友)(?:跟我)?(?:说|问我?)[“「『"：:]?.{0,10}教我怎么说[”」』"吗？?]*$/.test(s)) {
+        return {line:'嗯，这是对方说的话。你接着讲，我在听。',next:prior};
+      }
       const preference = listeningPreference(s);
       if (preference) return listen(preference);
       if (chat) {
