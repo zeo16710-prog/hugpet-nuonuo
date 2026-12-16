@@ -4252,16 +4252,35 @@ function reply(raw){
       const s = String(message || '').replace(/[，,。！？.!?～~…\s]/g, '');
       return /^(?:诺诺)?(?:现在)?(?:我们|我想)?(?:先?(?:别|不)(?:说|聊|讲)这个了)?(?:换(?:一?个|个新)话题|(?:说|聊)点别的|重新聊|换个话题聊聊)(?:吧|啦|好吗|好不好)?$/.test(s);
     }
+    function keepsTopic(message) {
+      const s = message.replace(/[，,。！？.!?～~…\s]/g, '').replace(/^诺诺/,'');
+      return /^(?:我|我们)?先?(?:不想|不|别|不要)换(?:一?个)?话题(?:了|吧|啦)?$/.test(s) ||
+        /^(?:我们)?换(?:一?个)?话题(?:吗|吧|好吗)?我?(?:才不要|不要|不想换|不换|不要换|还是想说刚才的事)(?:了|吧|啦)?$/.test(s);
+    }
+    function asksAboutColor(words) {
+      return /^你(?:最)?喜欢(?:什么|哪种)颜色(?:呀|啊|呢|嘛)?$/.test(words);
+    }
+    function asksToPlay(words) {
+      return /^(?:我们)?(?:玩什么|好无聊|有点无聊|我好无聊|我很无聊|陪我玩吧?)$/.test(words);
+    }
     function nextTopicText(message) {
+      if (keepsTopic(message)) return '';
       // A single voice turn can contain both the command and the next request.
-      const split = /[，,。！!：:；;\s]+/g;
+      const split = /[，,。！？!?：:；;\s]+/g;
       for (const boundary of message.matchAll(split)) {
         if (wantsNewTopic(message.slice(0,boundary.index))) {
           return message.slice(boundary.index + boundary[0].length).trim();
         }
       }
-      const spoken = /^(?:诺诺)?(?:现在)?(?:我们|我想)?换(?:一?个|个新)话题(?:吧)?(.+)$/.exec(message);
-      if (spoken && asksForStory(spoken[1])) return spoken[1];
+      // Without punctuation, require both a complete command and a recognizable
+      // new subject. “换个话题也没用” still belongs to the previous exchange.
+      const command = /^.*?(?:话题(?:聊聊)?|点别的|重新聊)(?:吧|啦|好吗|好不好)?/.exec(message);
+      if (command && wantsNewTopic(command[0])) {
+        const next = message.slice(command[0].length).trim();
+        const words = next.replace(/[，,。！？~～!?\s]/g,'').replace(/^诺诺/,'');
+        if (asksForStory(words) || asksAboutColor(words) || asksToPlay(words) ||
+            /^(?:今天|刚才|昨天|放学后)(?:我|我们|同桌|同学|老师).+/.test(words)) return next;
+      }
       return '';
     }
     function startNewIncident(message) {
@@ -4768,6 +4787,7 @@ function reply(raw){
         const context = prior?.kind === 'belongings' ? {...prior,need:''} : prior;
         return listen('嗯，刚才我没听明白。你慢慢说，我先不猜了。', context);
       }
+      if (chat && keepsTopic(message)) return listen('好，先不换话题。你接着说，我听着。');
       const preference = listeningPreference(s);
       if (preference) return listen(preference);
       if (chat) {
@@ -4844,14 +4864,14 @@ function reply(raw){
         if (asksForStory(words)) {
           return '夜里，月亮掉了一颗扣子。小兔在草丛里捡到它，发现它会发光。';
         }
-        if (/^(你喜欢什么颜色|你最喜欢什么颜色|你喜欢哪种颜色)$/.test(words)) return '我喜欢淡淡的紫色，就像我头上那颗小绒球。你呢？';
+        if (asksAboutColor(words)) return '我喜欢淡淡的紫色，就像我头上那颗小绒球。你呢？';
         const color = words.match(/^(?:我|我也|我最)?(?:喜欢|选)?(红|橙|黄|绿|蓝|紫|白|粉|黑|粉红|天蓝|浅蓝|淡紫)色$/);
         if (color && last.includes('我来想一样东西')) {
           const objects = {红:'一颗草莓',橙:'一个橘子',黄:'一弯香蕉',绿:'一片荷叶',蓝:'晴天的天空',紫:'一串葡萄',白:'一朵云',粉:'一朵桃花',黑:'一只小黑猫',粉红:'一朵桃花',天蓝:'晴天的天空',浅蓝:'雨后的天空',淡紫:'我的小绒球'};
           return color[1] + '色！我想到' + objects[color[1]] + '。再来一个颜色，我来想一样东西。';
         }
         if (color && /色|绒球/.test(last)) return color[1] + '色呀。如果给小兔画一条围巾，就用这个颜色吧。';
-        if (/^(?:我们)?(?:玩什么|好无聊|有点无聊|我好无聊|我很无聊|陪我玩吧?)$/.test(words)) {
+        if (asksToPlay(words)) {
           return '一起找颜色吧！我先选黄色。你身边有什么是黄色的？';
         }
       }

@@ -931,13 +931,61 @@ test('switching topics in one utterance passes only the new subject to a model',
   assert.equal(chat.state.cloudHistory.length,0);
 });
 
+test('a spoken topic switch starts a new exchange without sending the previous incident', async () => {
+  for (const [line,subject,reply,follow,continuation] of [
+    ['换个话题你喜欢什么颜色','你喜欢什么颜色',/紫色/,'我喜欢蓝色',/围巾/],
+    ['诺诺，我们换个话题好吗？你最喜欢什么颜色呀','你最喜欢什么颜色呀',/紫色/,'粉色',/围巾/],
+    ['我们聊点别的吧给我讲个故事','给我讲个故事',/扣子/,'然后呢',/云朵/],
+    ['先别聊这个了换个话题陪我玩吧','陪我玩吧',/黄色/,'香蕉',/轮到你/],
+    ['换个话题今天我特别开心','今天我特别开心',/开心|高兴|快乐/]
+  ]) {
+    for (const deviceOnly of [false,true]) {
+      const sent=[];
+      const chat=dialog({fetch:async(_,options)=>{
+        sent.push(JSON.parse(options.body));
+        return {ok:true,json:async()=>({reply:'这是测试回应。'})};
+      }});
+      Object.assign(chat.state,{stage:'chat',deviceOnly});
+      await chat.send('同桌拿走了我的笔袋');
+      await chat.send('我想拿回来');
+      const answer=await chat.send(line);
+      assert.equal(chat.state.cloudHistory.length,2,line);
+      assert.equal(chat.state.cloudHistory[0].content,subject,line);
+      assert.equal(chat.state.practice,null);
+      if (deviceOnly) {
+        assert.match(answer,reply,line);
+        if (follow) assert.match(await chat.send(follow),continuation,line);
+        assert.deepEqual(sent,[]);
+      } else assert.deepEqual(sent,[{message:subject,history:[]}],line);
+    }
+  }
+});
+
+test('declining a topic change keeps the actual request available for later help', async () => {
+  for (const refusal of ['换个话题？我才不要','换个话题？我还是想说刚才的事','我不想换话题','我们先不换话题吧']) {
+    let calls=0;
+    const chat=dialog({fetch:async()=>{calls++;throw Error('unexpected')}});
+    chat.state.stage='chat';
+    await chat.send('同学拿了我的彩笔，我想拿回来');
+    assert.match(await chat.send(refusal),/听/,refusal);
+    assert.equal(chat.state.cloudHistory.length,4);
+    assert.match(await chat.send('你有什么好办法吗？'),/彩笔还给我/,refusal);
+    assert.equal(calls,0);
+  }
+});
+
 test('a quotation or guided story is not a command to discard earlier context', async () => {
   const sent=[];
   const chat=dialog({fetch:async(_,options)=>{
     sent.push(JSON.parse(options.body));
     return {ok:true,json:async()=>({reply:'嗯，我在听。'})};
   }});
-  for (const [stage,text] of [['chat','她说换个话题，讲个故事'],['chat','我不想换个话题，继续吧'],['detail','换个话题，今天我踢球赢了']]) {
+  for (const [stage,text] of [
+    ['chat','她说换个话题，讲个故事'],['chat','我不想换个话题，继续吧'],
+    ['chat','她说换个话题你喜欢什么颜色'],['chat','换个话题也没用，他们还是不听'],
+    ['chat','他说换个话题？我才不要'],['chat','换个话题也没用'],
+    ['chat','我不想换个话题给我讲个故事'],['detail','换个话题，今天我踢球赢了']
+  ]) {
     Object.assign(chat.state,{stage,cloudHistory:[{role:'user',content:'我之前的话'}]});
     await chat.send(text);
     assert.equal(sent.at(-1).message,text);
