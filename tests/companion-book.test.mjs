@@ -5,19 +5,75 @@ import test from 'node:test';
 
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const code = html.split('<script id="hugpet-book">')[1].split('</script>')[0];
-function book(data = new Map()) {
+function book(data = new Map(), env = {}) {
   const localStorage = {
     getItem: k => data.get(k),
     setItem: (k,v) => data.set(k,v),
     removeItem: k => data.delete(k)
   };
-  const window = { addEventListener() {} };
+  const window = env.window || { addEventListener() {} };
   runInNewContext(code.replace('return { mount, identity, clear,',
-    'return { replayList, toggle, stars, diary, timeline, suggestion, device, changeMemory, clear,'), {window, localStorage});
+    'return { replayList, toggle, stars, diary, timeline, suggestion, device, changeMemory, clear,'), {window, localStorage, ...env});
   return window.hugpetBook;
 }
 const t = new Date(2026,11,31,23,59,59).getTime();
 const memoryKey = 'hugpet.dialogue.memory.v1';
+
+function summaryReview() {
+  let previous={id:'a',savedAt:t,happened:'昨天拼了火车'}, check;
+  const writes=[];
+  const window={
+    addEventListener(){},
+    hugpetLoadReflection:()=>previous && {...previous},
+    hugpetSaveReflection:(_,options)=>writes.push(options.keep)
+  };
+  const document={createElement(tag){
+    const el={children:[],append(child){this.children.push(child)},remove(){}};
+    if (tag==='input') check=el;
+    return el;
+  }};
+  const b=book(new Map(),{window,document});
+  const notice={before(label){this.label=label}};
+  return {
+    writes,notice,open:choice=>b.prepareSave(notice,choice),replace:value=>{previous=value},
+    select:value=>{check.checked=value;check.onchange()},
+    selected:()=>!!check.checked
+  };
+}
+
+test('keep previous summary survives editing in this dialogue only and respects unchecking',()=>{
+  const f=summaryReview(), choice={};
+  f.open(choice);
+  f.select(true);
+  const save=f.open(choice);
+  assert.equal(f.selected(),true);
+  assert.match(f.notice.label.children[1].children[1].textContent,/两份/);
+  assert.deepEqual(f.writes,[]);
+  assert.doesNotMatch(JSON.stringify(choice),/火车/);
+  save({});
+  assert.deepEqual(f.writes,[true]);
+  f.open({});
+  assert.equal(f.selected(),false);
+  f.open(choice);
+  f.select(false);
+  f.open(choice)({});
+  assert.deepEqual(f.writes,[true,false]);
+});
+
+test('a different previous summary never inherits keep consent, including a concurrent save',()=>{
+  const f=summaryReview(), choice={};
+  f.open(choice);
+  f.select(true);
+  f.replace({id:'b',savedAt:t});
+  const save=f.open(choice);
+  assert.equal(f.selected(),false);
+  f.select(true);
+  f.replace({id:'b',savedAt:t+1});
+  assert.equal(save({}),null);
+  assert.match(f.notice.textContent,/重新确认/);
+  assert.equal(f.selected(),false);
+  assert.deepEqual(f.writes,[]);
+});
 
 test('restricting or forgetting a memory leaves the footprint summary unmodified',()=>{
   const data = new Map([

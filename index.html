@@ -3919,6 +3919,8 @@ function reply(raw){
     flow.setAttribute('aria-modal', 'true');
     flow.setAttribute('aria-label', '和诺诺整理一下');
     const memoryKey = 'hugpet.dialogue.memory.v1';
+    // Keep the checkbox tied to this dialogue, outside the content saved or sent.
+    const summaryChoice = {};
     function loadDialogueMemory() {
       return window.hugpetBook.dialogueMemories();
     }
@@ -5453,7 +5455,7 @@ function reply(raw){
       flow.querySelector('.listening-close').onclick = close;
       const notice = flow.querySelector('.listening-local-state');
       notice.setAttribute('role','status');
-      const saveSummary = window.hugpetBook.prepareSave(notice);
+      const saveSummary = window.hugpetBook.prepareSave(notice, summaryChoice);
       const leave = document.createElement('button');
       leave.type = 'button';
       leave.className = 'summary-leave';
@@ -6666,24 +6668,30 @@ window.hugpetBook = (() => {
       : [['现在希望',item.answers?.[2]],['接下来想',item.answers?.[3]]])
       .filter(([,value])=>typeof value==='string' && value.trim());
   }
-  function prepareSave(notice) {
+  function prepareSave(notice, choice = {}) {
     let previous, check, label;
     function refresh() {
       label?.remove();
       previous = window.hugpetLoadReflection();
       check = null;
-      if (!previous) return;
+      if (!previous) { delete choice.keep; return; }
       label = node(null,'label','');
       label.className='summary-keep';
       check = node(label,'input');
       check.type='checkbox';
+      const key = previous.id || previous.savedAt ? JSON.stringify([previous.id, previous.savedAt]) : '';
+      check.checked = !!key && choice.keep === key;
       const words = node(label,'span');
       node(words,'strong','','同时保留上一份小结');
       const date = new Date(previous.savedAt);
       const when = date.getTime()>1e12 ? (date.getMonth()+1)+'月'+date.getDate()+'日 '+time(date)+' · ' : '';
       const replace = '不勾选会替换上一份'+(dialogueMemories().length?'，对话记忆单独管理':'');
-      const tip = node(words,'small','',when+replace);
-      check.onchange=()=>{tip.textContent=when+(check.checked?'两份都能在足迹里回看':replace)};
+      const tip = node(words,'small','');
+      check.onchange=()=>{
+        choice.keep = check.checked ? key : '';
+        tip.textContent=when+(check.checked?'两份都能在足迹里回看':replace);
+      };
+      check.onchange();
       notice.before(label);
     }
     refresh();
