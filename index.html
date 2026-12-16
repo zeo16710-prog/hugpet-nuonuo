@@ -4222,7 +4222,42 @@ function reply(raw){
     }
     function wantsNewTopic(message) {
       const s = String(message || '').replace(/[，,。！？.!?～~…\s]/g, '');
-      return /^(?:诺诺)?(?:我们|我想)?(?:先?(?:别|不)(?:说|聊|讲)这个了)?(?:换(?:一?个|个新)话题|(?:说|聊)点别的|重新聊|换个话题聊聊)(?:吧|啦|好吗|好不好)?$/.test(s);
+      return /^(?:诺诺)?(?:现在)?(?:我们|我想)?(?:先?(?:别|不)(?:说|聊|讲)这个了)?(?:换(?:一?个|个新)话题|(?:说|聊)点别的|重新聊|换个话题聊聊)(?:吧|啦|好吗|好不好)?$/.test(s);
+    }
+    function nextTopicText(message) {
+      // A single voice turn can contain both the command and the next request.
+      const split = /[，,。！!：:；;\s]+/g;
+      for (const boundary of message.matchAll(split)) {
+        if (wantsNewTopic(message.slice(0,boundary.index))) {
+          return message.slice(boundary.index + boundary[0].length).trim();
+        }
+      }
+      const spoken = /^(?:诺诺)?(?:现在)?(?:我们|我想)?换(?:一?个|个新)话题(?:吧)?(.+)$/.exec(message);
+      if (spoken && asksForStory(spoken[1])) return spoken[1];
+      return '';
+    }
+    function startNewIncident(message) {
+      const prior = state.practice;
+      const explicit = nextTopicText(message);
+      const another = /^(?:诺诺[，, ]*)?(?:我)?(?:还有一件事|另外一件事|再说一件事|还有件事)[儿情]?(?:是|[，,。！!：:\s]+)(.+)$/u.exec(message);
+      if (explicit || another) {
+        // “还有一件事，他们每天都这样” may be a continuation of the same disclosure.
+        if (another && peerSupportLine(another[1])) return another[1];
+        state.cloudHistory = [];
+        state.cloudReply = '';
+        state.supportOpen = false;
+        state.practice = !explicit && prior?.step === 'listen' ? {kind:'listening',step:'listen'} : null;
+        return explicit || another[1];
+      }
+      // A listening preference can outlast the example it was given in.
+      if (prior && prior.kind !== 'listening') {
+        const fresh = teasingTopic(message) ? 'teasing' : repairTopic(message) ? 'repair' :
+          playConcern(message) ? 'play' : disputeItem(message) ? 'belongings' : '';
+        if (fresh && fresh !== prior.kind) {
+          state.practice = prior.step === 'listen' ? {kind:'listening',step:'listen'} : null;
+        }
+      }
+      return message;
     }
     function declinesHug(message) {
       return /^(?:(?:诺诺|我|现在|今天|暂时|还是|先)[，,\s]*)*(?:不(?:太)?想(?:要)?|不要|别)(?:再|你|被你)?抱(?:抱)?(?:我|一下)?(?:了|啦|吧)?(?:[，,。！？.!?\s]|$)/.test(String(message || '').trim());
@@ -4646,6 +4681,10 @@ function reply(raw){
       if (word === '委屈') return listen('嗯，这件事让你觉得委屈。你慢慢说。');
       return listen('嗯，你说的“' + word + '”，我听到了。');
     }
+    function asksForStory(message) {
+      const words = message.replace(/[，,。！？~～!?\s]/g,'').replace(/^诺诺/,'');
+      return /^(?:我想听|想听|我想|请你|可以|能不能|你能|你可以|给我|你给我|好呀)*(?:先)?(?:给我)?(?:讲|说|听|来)?(?:一个|个|一段)?(?:睡前|小兔|小)?故事(?:吧|吗|呀)?$/.test(words);
+    }
     function localCompanionReply(message) {
       const text = String(message || '').trim().slice(0, 160);
       const previous = state.cloudHistory.filter(item => item.role === 'assistant').map(item => item.content);
@@ -4693,7 +4732,7 @@ function reply(raw){
           if (/香蕉|柠檬|向日葵|小黄鸭|蛋黄|芒果|玉米/.test(words)) return '找到了！轮到你出题啦，你选个颜色，我来想一样东西。';
           if (/没有|找不到|不知道/.test(words)) return '想不到也没关系，我想到一只黄色的小鸭子。你选个颜色，我来想一样东西。';
         }
-        if (/^(?:我想听|想听|我想|请你|可以|能不能|你能|你可以|给我|你给我|好呀)*(?:给我)?(?:讲|说|听|来)?(?:一个|个|一段)?(?:睡前|小兔|小)?故事(?:吧|吗|呀)?$/.test(words)) {
+        if (asksForStory(words)) {
           return '夜里，月亮掉了一颗扣子。小兔在草丛里捡到它，发现它会发光。';
         }
         if (/^(你喜欢什么颜色|你最喜欢什么颜色|你喜欢哪种颜色)$/.test(words)) return '我喜欢淡淡的紫色，就像我头上那颗小绒球。你呢？';
@@ -4737,6 +4776,7 @@ function reply(raw){
       activeChat = null;
     }
     async function askCloud(message, status) {
+      if (state.stage === 'chat') message = startNewIncident(message);
       const thread = state.cloudHistory;
       const isCurrent = () => flow.isConnected && state.cloudHistory === thread;
       function finish(reply, note) {
@@ -4773,6 +4813,7 @@ function reply(raw){
       const chat = state.stage === 'chat';
       const words = message.replace(/[，,。！!\s]/g,'');
       const request = chat && state.practice && asksForCompany(words) ? '教我说' : message;
+      if (chat && asksForStory(message)) state.practice = null;
       const turn = practiceFollowUp(message) || listeningTurn(message) ||
         teasingTurn(request.replace(/[，,。！？!?\s]/g, '')) || repairTurn(request) || playTurn(request) ||
         belongingsTurn(request);
@@ -5195,6 +5236,7 @@ function reply(raw){
         window.speechSynthesis?.cancel();
         input.value = state.chatText = '';
         if (wantsNewTopic(text)) return restart();
+        if (nextTopicText(text)) log.replaceChildren();
         log.querySelector('.casual-portrait')?.remove();
         log.querySelector('.casual-starters')?.remove();
         const turn = bubble('user', text);

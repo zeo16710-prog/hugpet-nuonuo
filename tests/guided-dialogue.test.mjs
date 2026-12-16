@@ -697,6 +697,91 @@ test('ending a casual conversation keeps the old topic out of the next model req
   assert.deepEqual(calls[0].history,[]);
 });
 
+test('a new incident keeps the request to listen but retires the old practice topic', async () => {
+  for(const deviceOnly of [true,false]) {
+    for(const first of ['他们不带我玩','我把同桌的积木碰倒了','他们给我起外号']) {
+      let calls = 0;
+      const chat=dialog({fetch:async()=>{calls++;throw Error('offline');}});
+      Object.assign(chat.state,{stage:'chat',deviceOnly});
+      await chat.send(first);
+      await chat.send('先听我说');
+      const item=await chat.send('还有一件事，同桌拿走了我的彩笔');
+      assert.match(item,/彩笔/);
+      assert.doesNotMatch(item,/练|？/);
+      assert.match(await chat.send('我想让他先问我'),/彩笔.*先问/);
+      const line=await chat.send('教我说');
+      assert.match(line,/彩笔.*请先问我/);
+      assert.doesNotMatch(line,/搭回去|一起玩|名字/);
+      assert.equal(calls,0);
+    }
+  }
+});
+
+test('a clearly different item dispute can enter the conversation without a transition phrase', async () => {
+  const chat=dialog();
+  Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+  await chat.send('我把同桌的积木碰倒了');
+  await chat.send('先听我说');
+  assert.match(await chat.send('同桌抢了我的橡皮'), /橡皮/);
+  await chat.send('我想拿回来');
+  assert.match(await chat.send('那我怎么说'), /橡皮还给我/);
+});
+
+test('a fresh request supersedes rehearsal, while a follow-up about repeated harm keeps its context', async () => {
+  for(const first of ['他们不带我玩','我把同桌的积木碰倒了']) {
+    const chat=dialog();
+    Object.assign(chat.state,{stage:'chat',deviceOnly:true});
+    await chat.send(first);
+    await chat.send('教我说');
+    const answer=await chat.send('同桌拿走了我的彩笔，我想拿回来，该怎么说');
+    assert.match(answer,/彩笔还给我/);
+    assert.doesNotMatch(answer,/下一轮|道歉|积木/);
+    await chat.send('他们给我取了外号');
+    assert.match(await chat.send('还有一件事，他们每天都这样'),/大人/);
+    assert.equal(chat.state.cloudHistory.length,0);
+    await chat.send(first);
+    await chat.send('我只想说说');
+    assert.match(await chat.send('我想先听个故事'),/扣子/);
+    assert.match(await chat.send('然后呢'),/云朵/);
+  }
+});
+
+test('switching topics in one utterance passes only the new subject to a model', async () => {
+  const sent=[];
+  const chat=dialog({fetch:async(_,options)=>{
+    sent.push(JSON.parse(options.body));
+    return {ok:true,json:async()=>({reply:'听见啦。'})};
+  }});
+  chat.state.stage='chat';
+  await chat.send('同桌拿走了我的笔袋');
+  await chat.send('我想拿回来');
+  await chat.send('诺诺，我们换个话题吧，今天我踢球赢了');
+  assert.deepEqual(sent,[{message:'今天我踢球赢了',history:[]}]);
+  assert.equal(chat.state.practice,null);
+  chat.state.deviceOnly=true;
+  await chat.send('他们不带我玩');
+  assert.match(await chat.send('现在换个话题，给我讲个故事'),/扣子/);
+  assert.match(await chat.send('然后呢'),/云朵/);
+  assert.match(await chat.send('换个话题给我讲个故事'),/扣子/);
+  assert.equal(chat.state.cloudHistory.length,2);
+  assert.match(await chat.send('换个话题，有人打我'),/大人/);
+  assert.equal(chat.state.cloudHistory.length,0);
+});
+
+test('a quotation or guided story is not a command to discard earlier context', async () => {
+  const sent=[];
+  const chat=dialog({fetch:async(_,options)=>{
+    sent.push(JSON.parse(options.body));
+    return {ok:true,json:async()=>({reply:'嗯，我在听。'})};
+  }});
+  for (const [stage,text] of [['chat','她说换个话题，讲个故事'],['chat','我不想换个话题，继续吧'],['detail','换个话题，今天我踢球赢了']]) {
+    Object.assign(chat.state,{stage,cloudHistory:[{role:'user',content:'我之前的话'}]});
+    await chat.send(text);
+    assert.equal(sent.at(-1).message,text);
+    assert.equal(sent.at(-1).history[0].content,'我之前的话');
+  }
+});
+
 test('only an explicit new topic request clears the casual chat display', () => {
   const chat = dialog();
   for (const line of ['先别聊这个了，换个话题吧','诺诺，我们聊点别的好吗','我想说点别的','重新聊','换一个话题']) {
