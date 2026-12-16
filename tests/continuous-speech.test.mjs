@@ -1092,6 +1092,38 @@ test('a wish, somebody else’s skill or a negation is not a personal achievemen
   assert.doesNotMatch(await d.send('我终于学会了游泳'),/替你高兴/);
 });
 
+test('spoken nicknames stay with the observed animal and expire with the topic',async()=>{
+  const d=dialogue();
+  assert.match(await d.send('我今天在花园里发现了一只小蜗牛'),/小蜗牛/);
+  assert.match(await d.send('他爬的特别慢'),/蜗牛.*慢/);
+  await d.send('我给他起了个名字叫小豆子');
+  await d.send('他一碰就缩回去了');
+  assert.match(await d.send('我没有碰他，是一片叶子碰到了他'),/叶子碰到了小豆子/);
+  await d.send('后来他又伸出头来了');
+  assert.match(await d.send('你还记得他叫什么名字吗'),/蜗牛.*小豆子/);
+  await d.send('或只是想告诉你不用一直问我');
+  assert.doesNotMatch(await d.send('我最喜欢他那两个小触角'),/[?？]/);
+  assert.match(await d.send('明天我还想去看看他'),/小豆子/);
+  await d.send('我在窗台上看到一只小鸟');
+  assert.doesNotMatch(await d.send('它叫什么名字'),/小豆子/);
+  await d.send('我给它取了一个名字叫点点');
+  assert.match(await d.send('它叫什么'),/小鸟.*点点/);
+  await d.send('换个话题给我讲个故事吧');
+  assert.doesNotMatch(await d.send('它叫什么名字'),/点点/);
+  assert.equal(sharingTurn('我给他起了个名字叫球球'),null);
+});
+
+test('screen spoken model output before saving it or asking a second question',async()=>{
+  const answers=['你在看什么呢？','哦，天上的云。它像什么？','云变样了。我刚才也看到过。','这朵云很长。你喜欢这个 cloud 吗？'];
+  const d=dialogue({localAIEnabled:()=>true,localAI:{ready:true},localMemories:()=>[],
+    askLocalAI:async()=>answers.shift()});
+  assert.match(await d.send('我抬起了头'),/看什么/);
+  assert.equal(await d.send('我在看天上的云'),'哦，天上的云。');
+  assert.equal(await d.send('现在它的样子变了'),'云变样了。');
+  assert.equal(await d.send('它变得很长'),'这朵云很长。');
+  assert.doesNotMatch(JSON.stringify(d.state.cloudHistory),/我刚才也看到过|cloud|它像什么/);
+});
+
 test('spoken model prompt includes the story interruption guidance only for a conversation',()=>{
   const opts={spoken:true,stage:'chat',message:'然后呢然后呢',history:[{role:'assistant',content:'小兔在山上。'}]};
   assert.match(buildMessages(opts)[0].content,/只往下讲一小段/);

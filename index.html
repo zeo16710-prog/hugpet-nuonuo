@@ -4146,13 +4146,24 @@ function reply(raw){
       // Model output is screened before it reaches speech, bubbles or the next request.
       const listening = listenOnly || state.stage === 'detail' || /先听我说|只想让你听|听我说就好|不用给我建议|不要出主意|别给我出主意/.test(message);
       const playful = /谜语|猜一猜|出道题|考考我/.test(message);
-      const allowQuestion = !listening && (state.stage === 'chat' || (state.stage === 'event' && playful));
+      const byVoice = state.stage === 'chat' && state.voiceLocal && state.source === 'voice';
+      const previous = [...state.cloudHistory].reverse().find(item => item.role === 'assistant')?.content || '';
+      const justAsked = byVoice && !playful && /[?？]/.test(previous);
+      const allowQuestion = !justAsked && !listening && (state.stage === 'chat' || (state.stage === 'event' && playful));
       let text = '';
       const sentences = clean.match(/[^。！？!?\n]+[。！？!?]*[”’」』）)]*/gu) || [];
       for (const part of sentences.slice(0, 3)) {
         const sentence = part.trim();
         const question = /[?？]/.test(sentence);
         if (!sentence || (question && !allowQuestion)) break;
+        if (byVoice) {
+          // Do not claim a shared physical experience, switch languages or
+          // turn a child's update into a sequence of unsolicited questions.
+          if (/我(?:刚才|也|亲眼|刚刚|以前){0,3}(?:(?:看见|见到|看到)(?:过|了)|见过)|我就在你旁边看/.test(sentence)) break;
+          if (/[A-Za-z]{3,}/.test(sentence) && !/[A-Za-z]|英语|英文/.test(message)) break;
+          if (!allowQuestion && /(?:要不要|想不想|能不能|愿不愿意|[吗么]$)/.test(sentence)) break;
+          if (text && text.length+sentence.length>48) break;
+        }
         if ((listening || state.stage === 'event' || state.stage === 'next') &&
           /你(?:应该|得去|要去|可以先去|不妨|试试)|试着|建议你|不如|要不要|最好|去找[他她]|跟[他她]说|可以(?:先)?(?:去|跟|向|找|对|把|告诉|试|问)/.test(sentence)) break;
         if (text.length + sentence.length > 90) break;
@@ -4161,7 +4172,6 @@ function reply(raw){
         if (question) break;
       }
       if (!text) return '';
-      const previous = [...state.cloudHistory].reverse().find(item => item.role === 'assistant')?.content || '';
       if (previous && (text === previous || (text.length > 18 && previous.includes(text.slice(0, 18))))) return '';
       return text;
     }
@@ -5601,7 +5611,8 @@ function reply(raw){
         if (spokenControl(message) === 'hold') {
           return finish('嗯，我听着。', '可以接着说。');
         }
-        const tooMany = /^(?:我不想让你|你为什么|你怎么)(?:再|一直|老是|总是)问(?:我|问题|我问题)了?[呀啊]?$/.test(command);
+        const tooMany = /^(?:我不想让你|你为什么|你怎么|[我或]只是想告诉你你?不用)(?:再|一直|老是|总是)问(?:我|问题|我问题)了?[呀啊]?$/.test(command) ||
+          /^你(?:刚才|刚刚|已经)问过我?[了啦]$/.test(command);
         const justListen = /^你(?:能|可以|能不能)?先?听听我(?:讲|说)(?:话)?[吗么]?$/.test(command);
         if (voiceChat && (tooMany || justListen || /^(?:你(?:能不能|可以)?先?(?:别|不要|不用)(?:再|一直|老是)?问我?了?(?:你?先?听我(?:说|讲)(?:完)?(?:就好|就行)?)?|(?:我只想让你|你先?)听我(?:说|讲)(?:完)?(?:就好|就行))(?:好吗|好不好|吧)?$/.test(command))) {
           listenOnly = true;
@@ -6216,7 +6227,7 @@ function reply(raw){
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
-            callModule = await import('./speech/call.mjs?v=7');
+            callModule = await import('./speech/call.mjs?v=8');
             if (document.hidden || !input.isConnected) return;
             callButton.textContent = '开麦聊天';
             callButton.dataset.confirm = 'yes';

@@ -8,8 +8,42 @@ const notYet = new RegExp('^(?:其实|不对)?我(?:今天)?还?没(?:有)?学�
 const correction = new RegExp('^我?不是学会了?(' + skills + ')(?:而是|是)学会了?(' + skills + ')了?$');
 const normalize = name => name === '其自行车' ? '骑自行车' : name;
 
+// In Mandarin speech 他/她/它 sound the same. Resolve them only after the
+// child has introduced an animal, and never treat its nickname as the child.
+function observation(s, previous) {
+  const found = /^(?:今天|刚才)?我(?:今天|刚才)?(?:在(?:花园|公园|院子|草丛|草地|路边|树下|窗台)(?:里|上)?)?(?:发现|看见|看到|遇到)了?一(?:只|条)(小?(?:蜗牛|兔子|松鼠|乌龟|蚂蚁|蝴蝶|猫咪|猫|狗|鸟|鱼|瓢虫|青蛙|蜻蜓|刺猬))$/.exec(s);
+  if (found) return {reply:'你发现了' + found[1] + '呀！它在做什么呢？',facts:{sharing:{animal:found[1]}}};
+  if (!previous?.animal) return null;
+  const {animal,nickname} = previous;
+  const subject = nickname || animal;
+  const say = (reply,update) => ({reply,facts:{sharing:{...previous,...update}}});
+  const named = /^我给[它他她](?:起|取)了(?:一)?个名字叫([\u4e00-\u9fff]{1,5})$/.exec(s);
+  if (named) return say(animal + '有名字啦，叫' + named[1] + '！',{nickname:named[1]});
+  if (/^(?:你还?记得)?[它他她]叫什么(?:名字)?[吗么]?$/.test(s)) {
+    return say(nickname ? '你给' + animal + '起的名字是' + nickname + '。' : '我记得你说的是' + animal + '，名字还没听到。');
+  }
+  const moving = /^[它他她](爬|跑|飞|游|走|跳)[得的](很|特别|好|有点)(快|慢|高|远)$/.exec(s);
+  if (moving) return say(subject + moving[1] + '得' + moving[2] + moving[3] + '。');
+  if (/^[它他她]一碰就缩回去[了啦]?$/.test(s)) return say('咻，一碰，' + subject + '就缩回去了。');
+  const touch = /^我没(?:有)?碰[它他她]是((?:一片)?(?:叶子|树叶|落叶)|(?:一根)?小草)碰到?了[它他她]$/.exec(s);
+  if (touch) return say('哦，是' + touch[1] + '碰到了' + subject + '。');
+  if (/^(?:后来)?[它他她]又?伸出头来?了$/.test(s)) return say(subject + '又探出小脑袋了！');
+  if (/^我(?:最|特别|很)?喜欢[它他她](?:的|那)?(?:两个|两只|一对)?小?触角$/.test(s)) return say('原来你喜欢的是' + subject + '的小触角呀。');
+  if (/^我没(?:有)?说[它他她]是我的宠物$/.test(s)) return say('对，你只说看到了' + animal + '。');
+  if (/^明天我还想去看看[它他她]$/.test(s)) return say('希望明天你还能遇见' + subject + '。');
+  if (/^我只想看着[它他她]慢慢爬$/.test(s)) return say('好呀，你慢慢看，我先安静一会儿。');
+  const seen = /^你也?见过小?(.+?)[吗么]$/.exec(s);
+  if (seen && seen[1]===animal.replace(/^小/,'')) {
+    return say('我没有亲眼见过' + animal + '，是听你讲才知道的。');
+  }
+  return null;
+}
+
 export function sharingTurn(command, prior) {
   const s = command.replace(/[啊呀呢啦]$/, '');
+  const seen = observation(s,prior);
+  if (seen) return seen;
+  if (prior?.animal) prior = undefined;
   const say = (reply, changes) => ({reply, facts:{sharing:{...prior,...changes}}});
   const items = prior?.items || [];
   const last = items.at(-1);
