@@ -35,7 +35,7 @@ function fixture(options = {}) {
     start() { this.state = 'recording'; }
     stop() {
       this.state = 'inactive';
-      this.ondataavailable({ data: new Blob(['a'.repeat(100)]) });
+      this.ondataavailable({ data: new Blob(['a'.repeat(options.clipSize ?? 100)]) });
       this.finished = this.onstop();
     }
   }
@@ -259,4 +259,25 @@ test('empty recognition results allow another recording without resending the cl
   assert.equal(f.sent.length, 0);
   assert.equal(f.button.disabled, false);
   assert.match(f.status.textContent, /没听清/);
+  assert.equal(f.field.hidden, false);
+});
+
+test('a silent recognition end or short recording reveals typing without sending the draft', async () => {
+  for (const value of ['', '同桌']) {
+    const speech=nativeSpeech();
+    speech.input.value=value;
+    speech.instances[0].onend();
+    const recording=fixture({clipSize:12});
+    recording.input.value=value;
+    await recording.start();
+    recording.tap();
+    await recording.recorders[0].finished;
+    for (const f of [speech,recording]) {
+      assert.equal(f.field.hidden,false);
+      assert.equal(f.input.value,value);
+      assert.equal(f.requests(),0);
+      assert.deepEqual(f.sent,[]);
+      assert.equal(f.button.disabled,false);
+    }
+  }
 });

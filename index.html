@@ -5008,11 +5008,12 @@ function reply(raw){
         if (activeChat === controller) activeChat = null;
       }
     }
-    function showVoiceKeyboard(input, status, message) {
+    function showVoiceKeyboard(input, status, message, focus = true) {
       status.textContent = message;
       const field = input.closest('.listening-input');
       if (field) field.hidden = false;
-      setTimeout(() => input.focus(), 0);
+      // A missed attempt should leave the microphone available without raising the keyboard.
+      if (focus) setTimeout(() => input.focus(), 0);
     }
     // A retry can replace unedited speech, but must keep anything the child typed.
     const voiceDrafts = new WeakMap();
@@ -5140,7 +5141,7 @@ function reply(raw){
           const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
           if (blob.size < 64) {
             resetVoiceButton();
-            status.textContent = '这次没录到完整声音，可以再说一次。';
+            showVoiceKeyboard(input, status, '这次没录到完整声音，可以再说一次，也可以打字。', false);
             return;
           }
           status.textContent = '正在把声音变成文字…';
@@ -5164,7 +5165,7 @@ function reply(raw){
             if (requestToken !== voiceRequestToken || !flow.isConnected) return;
             resetVoiceButton();
             if (error?.message === 'empty_transcription') {
-              status.textContent = '这次没听清，可以重新说一次，或改用键盘。';
+              showVoiceKeyboard(input, status, '这次没听清，可以再说一次，也可以打字。', false);
               return;
             }
             showVoiceKeyboard(input, status, '这次没能把声音变成文字，已打开键盘；可以点系统键盘麦克风继续说。');
@@ -5217,7 +5218,7 @@ function reply(raw){
       const button = flow.querySelector('.listening-voice-button');
       const current = () => recognition === activeRecognition && input.isConnected && !input.disabled && !document.hidden;
       let partial = '';
-      function recover(message, keyboard = 'auto') {
+      function recover(message, focus = false) {
         if (!current()) return;
         detachRecognition();
         resetVoiceButton();
@@ -5226,12 +5227,7 @@ function reply(raw){
           voiceDrafts.set(input, { shown: partial, typed: '' });
           message = '只听到一部分，还没发送。请检查文字后再发送。';
         }
-        if (keyboard === 'focus') showVoiceKeyboard(input, status, message);
-        else {
-          status.textContent = message;
-          const field = input.closest('.listening-input');
-          if (field && (keyboard === 'show' || partial || input.value.trim())) field.hidden = false;
-        }
+        showVoiceKeyboard(input, status, message, focus);
       }
       status.textContent = '正在打开麦克风…';
       button.setAttribute('aria-pressed', 'true');
@@ -5273,16 +5269,16 @@ function reply(raw){
           try { sessionStorage.setItem('hugpet.speech.network-unavailable', 'true'); } catch {}
         }
         recover(messages[event.error] || '这次没听清，可以再说一次，或改用键盘。',
-          event.error === 'network' ? 'auto' : event.error === 'no-speech' ? 'show' : 'focus');
+          event.error !== 'network' && event.error !== 'no-speech');
       };
-      recognition.onend = () => recover('这次没听到完整的话，可以再说一次。');
+      recognition.onend = () => recover('这次没听到完整的话，可以再说一次，也可以打字。');
       recognitionTimer = setTimeout(() => {
         if (!current()) return;
         recover('语音等待超时，可以再说一次或打字。');
         try { recognition.abort(); } catch {}
       }, 18_000);
       try { window.speechSynthesis?.cancel(); recognition.start(); }
-      catch { recover('麦克风暂时不能使用，可以改用键盘。', 'focus'); }
+      catch { recover('麦克风暂时不能使用，可以改用键盘。', true); }
     }
     // Only the in-memory conversation window is shared with the reply engine.
     // This route never enters the summary or playback storage flows.
