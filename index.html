@@ -4426,6 +4426,21 @@ function reply(raw){
     }
     // Keep an unfinished thought only inside this microphone session. The
     // control phrase itself never goes to a model or into conversation history.
+    // Short check-ins are separate from whatever the speaker was explaining.
+    function spokenCheckIn(words) {
+      const s = words.replace(/^(?:喂{1,3})?(?:诺诺|糯糯)?/,'');
+      // The Mandarin decoder sometimes hears the repeated mic check 喂喂 as 未未 or 会为.
+      // Only normalize that sound before a complete audibility check.
+      const sound = s.replace(/^(?:未未|会为|为为|唯唯)?(?:我说话|我的声音)?你?(?:现在|刚才)?(?:能不能|能|可以|有没有)?/,'');
+      if (/^听得?(?:见|到|清楚?)了?(?:我(?:的声音|在?说(?:话|什么|的话?)|讲话)?|声音)?了?(?:吗|嘛|么|没有|没|不|吧|呀|啊)?$/.test(sound)
+          && (/^(?:你|能不能|有没有)/.test(s) || /(?:吗|嘛|么|没有|没|不)$/.test(s))) return '听得见呀，我在这儿。';
+      if (/^(?:你)?还?在(?:这里|这儿|听)?(?:吗|嘛|么|不在|不)$/.test(s) || /^喂{1,3}$/.test(words)) return '嗯嗯，我在呢。';
+      if (/^我(?:跟|和)你(?:说|讲)(?:啊|呀|哦|噢|一下)?$/.test(s) ||
+          /^(?:我还?|或(?=有件事))(?:(?:有(?:一件|件|个|一个)事情?)?想)(?:跟你说|告诉你|跟你讲)(?:一件事|个事|件事)?[呀啊哦]?$/.test(s)) return '嗯嗯，你说。';
+      if (/^你知道[吗嘛]$/.test(s)) return '嗯？你说。';
+      if (/^你猜(?:猜)?(?:怎么了|发生了什么|发生什么了)[呀啊]?$/.test(s)) return '呀，怎么啦？';
+      return '';
+    }
     function collectSpokenWords(text, pending = '') {
       // A request for thinking time must not consume a conversational turn.
       // Only peel a leading hesitation off an explicit request to end the call.
@@ -4458,6 +4473,7 @@ function reply(raw){
       const repeat = spokenPlayback(words);
       if (repeat) return {text, pending, repeat};
       if (command === 'hold') return {pending};
+      if (pending && spokenCheckIn(words)) return {text, pending};
       // With a leading request to listen, "他拿走了" still needs an object.
       // Don't wait on a complete sentence, a quote or "我还没说完他就走了".
       const lead = /^(?:等一下|等等|等会儿)?(?:我还没(?:有)?(?:说|讲)完|你?先听我说完|别打断我)(?:呢|啊|呀)?/.exec(words);
@@ -5738,6 +5754,12 @@ function reply(raw){
         const command = words.replace(/[？?～~…]/g,'').replace(/^(?:嗯+|那个)?(?:诺诺)?/,'');
         if (spokenControl(message) === 'hold') {
           return finish('嗯，我听着。', '可以接着说。');
+        }
+        const checkIn = voiceChat && spokenCheckIn(command);
+        if (checkIn && (!listenOnly || !checkIn.includes('？'))) {
+          state.cloudReply = checkIn;
+          status.textContent = '诺诺听到了。';
+          return checkIn;
         }
         const tooMany = /^(?:我不想让你|你为什么|你怎么|[我或]只是想告诉你你?不用)(?:再|一直|老是|总是)问(?:我|问题|我问题)了?[呀啊]?$/.test(command) ||
           /^你(?:刚才|刚刚|已经)问过我?[了啦]$/.test(command);

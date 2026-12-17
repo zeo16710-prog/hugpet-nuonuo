@@ -16,6 +16,25 @@ function dialogue(overrides={}){
   const env={state,flow:{isConnected:true},localAIEnabled:()=>false,...overrides};
   return runInNewContext(code+'({state,send:text=>askCloud(text,{}),spokenControl,wantsPause,collectSpokenWords})',env);
 }
+test('brief mic checks and conversational openings do not replace a child’s story',async()=>{
+  const d=dialogue({localAIEnabled:()=>true,localAI:{ready:true},askLocalAI:async()=>{throw Error('offline')}});
+  await d.send('他拿走了我的彩笔');
+  await d.send('他答应还给我了');
+  for (const s of ['喂喂，听得见吗','未未听得见吗','会为你能听见我的声音吗','你听见我在说什么了吗','我说话你听得到吗','你能听见我的声音吗','你听清楚了没']) {
+    assert.match(await d.send(s),/^听得见呀/,s);
+    assert.equal(d.collectSpokenWords(s,'我还没').pending,'我还没');
+  }
+  for (const s of ['你在吗','你还在吗','喂','我跟你说啊','我有件事想跟你说','或有件事想跟你说','我跟你讲']) {
+    assert.match(await d.send(s),/^嗯嗯/,s);
+  }
+  assert.match(await d.send('你猜怎么了'),/^呀/);
+  assert.equal(d.state.cloudHistory.length,4);
+  assert.match(await d.send('我还没拿回来呢心里有点着急'),/着急.*彩笔/);
+  for (const s of ['他说你听得到吗','妈妈问我你在吗','我跟你说我不想聊了','我听不见你','听到了']) {
+    assert.equal(d.collectSpokenWords(s,'我昨天').pending,undefined,s);
+  }
+});
+
 test('thinking time consumes no reply and leaves the object of the next request intact',async()=>{
   const d=dialogue();
   await d.send('他拿走了我的彩笔');
