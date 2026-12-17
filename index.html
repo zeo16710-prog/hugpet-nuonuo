@@ -715,10 +715,11 @@ function EyeRoom() {
 // Dialogue and the standalone toy use the original recordings from the sound shelf.
 function makeNonoReplies(bank, profiles, preference) {
   const cache = new Map(), next = new Map();
-  let own, cancel, last;
+  let own, cancel, last, synth;
   function stop() { cancel?.(); }
   function close() {
     stop();
+    synth?.close();
     if (own && own.state!=='closed') own.close().catch(()=>{});
     own = last = undefined;
   }
@@ -730,27 +731,28 @@ function makeNonoReplies(bank, profiles, preference) {
   }
   function choose(line, repeat) {
     const [id,,,level] = profiles.find(p=>p[0]===preference()) || profiles[0];
-    if (repeat && last?.id===id) return last;
+    if (repeat && last?.id===id && last.line===line) return last;
     const mood = /难过|害怕|着急|委屈|生气|担心|伤心|陪你|休息|安静|抱一|晚安|停在这里|大人/.test(line) ? 'rest'
       : /^(呀|嗨|你好|哇|好呀|咦|嘿)|发现了|太棒|真棒|开心啦/.test(line) ? 'tap' : 'hum';
     const group = id + mood, clips = bank[id][mood];
     const take = next.get(group) ?? 1;
     next.set(group, (take + 1) % clips.length);
-    return {id, url:clips[take], volume:level*.72};
+    return {id, line, url:clips[take], volume:level*.72};
   }
   async function load(ctx,url,signal) {
     if (cache.has(url)) return cache.get(url);
     const res = await fetch(url,{signal});
     if (!res.ok) throw Error('missing cue');
     const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+    if(cache.size>=24)cache.delete(cache.keys().next().value);
     cache.set(url,buffer);
     return buffer;
   }
-  function play(line, {context,repeat=false}={}) {
+  function play(line, {context,repeat=false,words=false,slow=false,onWait}={}) {
     stop();
     return new Promise(resolve=>{
       const request = new AbortController();
-      let source,gain;
+      let source,gain,filter,timer;
       const finish = ok=>{
         if (cancel !== abort) return;
         cancel = undefined;
@@ -762,23 +764,78 @@ function makeNonoReplies(bank, profiles, preference) {
           source.disconnect();
         }
         gain?.disconnect();
+        filter?.disconnect();
         resolve(ok);
       };
       const abort = cancel = ()=>finish(false);
-      const timer = setTimeout(abort,5000);
+      const arm=ms=>{ clearTimeout(timer); timer=setTimeout(abort,ms); };
+      arm(words?45000:5000);
       async function start() {
         const ctx = context || prepare();
         const cue = choose(line,repeat);
-        const [buffer] = await Promise.all([load(ctx,cue.url,request.signal),ctx.state==='running'?null:ctx.resume()]);
-        if (cancel !== abort || document.hidden || ctx.state!=='running') return abort();
-        source = ctx.createBufferSource();
-        source.buffer = buffer;
-        gain = ctx.createGain();
-        gain.gain.value = cue.volume;
-        source.connect(gain);
-        gain.connect(ctx.destination);
-        source.onended = ()=>{ last=cue; finish(true); };
-        source.start();
+        const active=()=>cancel===abort && !document.hidden && ctx.state==='running';
+        if(ctx.state!=='running')await ctx.resume();
+        if(!active())return abort();
+        const output=(buffer,style,delay=0)=>new Promise((end,reject)=>{
+          if(!active())return reject(Error('interrupted'));
+          source=ctx.createBufferSource();
+          source.buffer=buffer;
+          gain=ctx.createGain();
+          gain.gain.value=style?style.level:cue.volume;
+          source.connect(gain);
+          if(style){
+            source.playbackRate.value=style.rate*(slow?.86:1);
+            filter=ctx.createBiquadFilter();
+            filter.type='highshelf';
+            filter.frequency.value=3200;
+            filter.gain.value=style.shelf;
+            gain.connect(filter);
+            filter.connect(ctx.destination);
+          }else gain.connect(ctx.destination);
+          source.onended=()=>{
+            source.disconnect();gain.disconnect();filter?.disconnect();
+            source=gain=filter=null;
+            end();
+          };
+          source.start(ctx.currentTime+delay);
+        });
+        const short=()=>load(ctx,cue.url,request.signal).then(buffer=>output(buffer));
+        // Only a listening acknowledgement can replace words. Always speak an
+        // actual answer, question, suggestion, story, stop or help message.
+        if(!words || /^(?:嗯嗯，我在呢。|嗯嗯，你说。|嗯？你说。|嗯，我听着。|我在听呢。)$/.test(line)){
+          await short();
+        }else{
+          const {plan,styles,synthesizer}=await import('./speech/voice/sentences.mjs?v=1');
+          if(!active())return abort();
+          const parts=plan(line),style=styles[cue.id];
+          const buffers=cue.buffers||[];
+          async function get(i){
+            if(buffers[i])return buffers[i];
+            if(!active())throw Error('interrupted');
+            const {path,text}=parts[i];
+            if(path){
+              try{return await load(ctx,path,request.signal);}catch{if(!active())throw Error('cancelled');}
+            }
+            onWait?.();
+            synth??=synthesizer();
+            return synth.make(ctx,text,request.signal);
+          }
+          if(!parts.length)await short();
+          let playing;
+          for(let i=0;i<parts.length;i++){
+            if(!active())return abort();
+            arm(45000);
+            // Synthesize the next sentence while the current one is audible.
+            if(i===0&&!parts[i].path&&!buffers[i])playing=short();
+            const [,buffer]=await Promise.all([playing,get(i)]);
+            if(!active())return abort();
+            buffers[i]=buffer;
+            playing=output(buffer,style,i?style.pause/1000:0);
+          }
+          await playing;
+          cue.buffers=buffers;
+        }
+        if(cancel===abort){last=cue;finish(true);}
       }
       start().catch(abort);
     });
@@ -4412,14 +4469,15 @@ function reply(raw){
       resumeApprovedModel();
       setTimeout(() => flow.querySelector('.listening-start')?.focus(), 0);
     }
-    function speakListeningLine(text, done, repeat = false) {
+    function speakListeningLine(text, done, repeat = false, words = true) {
       if (!text || !window.hugpetReplies) return done?.(false);
       if (!done && !repeat && state.stage !== 'chat') {
         try { if (localStorage.getItem('hugpet.chatSound')==='off') return; } catch {}
       }
       window.__hugpetAudio?.pause();
       window.speechSynthesis?.cancel();
-      const playback = window.hugpetReplies.play(text,{context:activeCall?.context,repeat});
+      const playback = window.hugpetReplies.play(text,{context:activeCall?.context,repeat,words,slow:repeat==='slow',
+        onWait(){const status=flow.querySelector('.listening-status');if(status)status.textContent='诺诺正在准备说话，首次加载语音约 54 MB。';}});
       if (done) playback.then(done);
       return playback;
     }
@@ -6471,11 +6529,11 @@ function reply(raw){
           return;
         }
         if (callButton.dataset.confirm !== 'yes') {
-          privacy.textContent = '请和家长确认后开麦。首次约 38 MB，本机听写。诺诺用选好的声音回应，完整回复显示在上方。';
+          privacy.textContent = '请和家长确认后开麦。首次听写约 38 MB，生成新语音按需加载约 54 MB。';
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
-            callModule = await import('./speech/call.mjs?v=12');
+            callModule = await import('./speech/call.mjs?v=13');
             if (document.hidden || !input.isConnected) return;
             callButton.textContent = '开麦聊天';
             callButton.dataset.confirm = 'yes';mobileMic();
@@ -6508,7 +6566,7 @@ function reply(raw){
             if (!valid()) return false;
             call.context = context;
             signal('诺诺准备好了，听到回应再说话。');
-            return speakListeningLine('你好呀');
+            return speakListeningLine('你好呀',undefined,false,false);
           },
           async onMiss() {
             if (!valid()) return false;
@@ -6545,7 +6603,7 @@ function reply(raw){
             if (!line || !valid()) return false;
             const end = turn.end || state.supportOpen || wantsPause(turn.text);
             signal(end ? '回应完就结束。' : '诺诺回应后，会接着听。');
-            const spoken = await new Promise(resolve => speakListeningLine(line, resolve, !!turn.repeat));
+            const spoken = await new Promise(resolve => speakListeningLine(line, resolve, turn.repeat));
             if (!valid()) return false;
             if (!spoken) throw Error('speech_failed');
             if (end) status.textContent = '连续对话已停止。';

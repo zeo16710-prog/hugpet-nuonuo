@@ -134,7 +134,7 @@ export function startCall({onStatus, onWords, onStop, onMiss, onReady}) {
           } catch { stop('没能开启麦克风，请检查浏览器权限。'); }
           return;
         }
-        limit(60000,'对话已暂停，可以重听刚才的回应。');
+        limit(120000,'对话已暂停，可以重听刚才的回应。');
         try {
           if (!data.text && (retrying || !onMiss)) return stop('这次没听清，点连续对话再试。');
           retrying=!data.text;
