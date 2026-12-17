@@ -1,12 +1,12 @@
 import {segments} from './mandarin.mjs';
-import {clips} from './phrases.mjs';
+import {clips} from './phrases.mjs?v=2';
 
 // Keep the pitch of the short recordings unchanged. Use a narrower range for
 // speech so the Mandarin tones stay distinct, even in the bright profile.
 export const styles={
-  warm:{rate:1.21,level:.94,shelf:-1.1,pause:115},
-  soft:{rate:1.15,level:.86,shelf:-2.8,pause:165},
-  bright:{rate:1.30,level:.90,shelf:1.25,pause:100}
+  warm:{rate:1.25,level:.95,shelf:-1.8,pause:100},
+  soft:{rate:1.18,level:.87,shelf:-3.2,pause:140},
+  bright:{rate:1.39,level:.89,shelf:.45,pause:90}
 };
 export function plan(line) {
   return segments(line).map(text=>({text,path:clips[text]?
@@ -21,11 +21,23 @@ export function synthesizer() {
     worker?.terminate();
     worker=null;
   }
+  function open(){
+    return worker??=new Worker(new URL('./voice-worker.mjs?v=2',import.meta.url),{type:'module'});
+  }
+  function warm(){
+    if(worker)return;
+    try{
+      const job=open();
+      job.onerror=close;
+      job.postMessage({warm:true});
+      idle=setTimeout(close,60000);
+    }catch{close();}
+  }
   function make(ctx,text,signal){
     return new Promise((resolve,reject)=>{
       if(signal.aborted)return reject(Error('cancelled'));
       clearTimeout(idle);
-      worker??=new Worker(new URL('./voice-worker.mjs',import.meta.url),{type:'module'});
+      open();
       const fail=()=>{
         signal.removeEventListener('abort',fail);
         close();
@@ -36,7 +48,7 @@ export function synthesizer() {
       worker.onmessage=({data})=>{
         if(!data.wave)return fail();
         try{
-          const buffer=ctx.createBuffer(1,data.wave.length,44100);
+          const buffer=ctx.createBuffer(1,data.wave.length,data.rate);
           buffer.copyToChannel(data.wave,0);
           signal.removeEventListener('abort',fail);
           worker.onmessage=worker.onerror=null;
@@ -47,5 +59,5 @@ export function synthesizer() {
       worker.postMessage({text});
     });
   }
-  return {make,close};
+  return {make,close,warm};
 }

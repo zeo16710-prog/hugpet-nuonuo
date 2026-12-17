@@ -1,9 +1,16 @@
 export { drawingTurn } from '../nono-brain.mjs?v=8';
 export { sharingTurn } from './sharing.mjs?v=4';
 // A turn is bounded even when continuous background noise keeps the gate open.
-export function segmenter(rate) {
+export function segmenter(rate, probe) {
   const blocks = [];
   let length=0, voiced=0, quiet=0, started=false, noise=.002;
+  let candidate;
+  function snapshot(pad=0) {
+    const samples=new Float32Array(length+pad);
+    let at=0;
+    for (const data of blocks) { samples.set(data,at); at+=data.length; }
+    return samples;
+  }
   return block => {
     let energy=0;
     for (const x of block) energy+=x*x;
@@ -11,6 +18,7 @@ export function segmenter(rate) {
     const active=level>Math.max(.006, noise*3.5);
     if (!started && !active) noise=noise*.88+level*.12;
     if (active) {
+      candidate=undefined;
       voiced+=block.length;
       quiet=0;
       if (voiced>=rate*.085) started=true;
@@ -22,12 +30,20 @@ export function segmenter(rate) {
     length+=block.length;
     if (!started && length>rate*.5) length-=blocks.shift().length;
     if (length>rate*18) return { error:'这一句有点长，先停一下。可以分两句再说。' };
-    if (started && quiet>rate*1.28) {
-      const samples=new Float32Array(length);
-      let at=0;
-      for (const data of blocks) { samples.set(data,at); at+=data.length; }
-      return { samples };
+    // Decode during the pause. A resumed syllable drops the tentative
+    // transcript, while all the audio stays available for the longer turn.
+    if(started && probe && quiet>=rate*.30 && !candidate) {
+      const pending={};
+      if(probe(()=>snapshot(Math.max(0,Math.ceil(rate*1.28)-quiet)),pending))candidate=pending;
     }
+    if (started && candidate?.text) {
+      const text=candidate.text;
+      const unfinished=/(?:因为|然后|就是|但是|我想|所以|可是|还有|那个|如果|我觉得|我跟|还有一个|他说|她说|我说|我今天|我有点|我想说|比如说|其实|想跟你说|和|把|在|跟|的|了以后|想要)$/.test(text);
+      const quick=/^(?:你好呀?|诺诺|在吗|我跟你说呀?|谢谢你?|再见|不聊了|再说一遍|然后呢|好呀|晚安)$|[吗呢吧呀]$/.test(text);
+      const wait=unfinished||text.length===1 ? 1.28 : quick ? .52 : .74;
+      if(quiet>=rate*wait)return {text};
+    }
+    if (started && quiet>rate*1.28) return candidate ? {pending:candidate} : {samples:snapshot()};
     return null;
   };
 }
@@ -37,6 +53,14 @@ export function startCall({onStatus, onWords, onStop, onMiss, onReady}) {
   const Audio=window.AudioContext || window.webkitAudioContext;
   let stream,context,processor,worker,source,collect,deadline,pause,closed=false;
   let retrying=false,notice,received=false,heard=false;
+  let decoding, submitted;
+  function probe(snapshot,pending) {
+    if(decoding)return false;
+    decoding=pending;
+    const samples=snapshot();
+    worker.postMessage({samples,rate:context.sampleRate},[samples.buffer]);
+    return true;
+  }
   const wechat=/MicroMessenger/i.test(navigator.userAgent||'');
   const help=wechat?'请点微信右上角「…」，用 Safari 打开并允许麦克风。':'请在浏览器的网站设置中允许麦克风，再点开麦。';
   function stop(reason='连续对话已停止。') {
@@ -62,7 +86,8 @@ export function startCall({onStatus, onWords, onStop, onMiss, onReady}) {
     if (closed) return;
     if (document.hidden || context.state!=='running' || !stream.active) return stop('麦克风已暂停，请重新开始。');
     stream.getAudioTracks().forEach(t=>t.enabled=true);
-    collect=segmenter(context.sampleRate);
+    submitted=undefined;
+    collect=segmenter(context.sampleRate,probe);
     received=heard=false;
     onStatus('我在听，说完停一下就好。');
     notice=setTimeout(()=>{
@@ -87,7 +112,17 @@ export function startCall({onStatus, onWords, onStop, onMiss, onReady}) {
     stream.getAudioTracks().forEach(t=>t.enabled=false);
     onStatus('正在听刚才那句话…');
     limit(20000,'这次没能听清，点连续对话再试。');
-    worker.postMessage({samples:result.samples,rate:context.sampleRate},[result.samples.buffer]);
+    if(result.text)void respond(result);
+    else if(result.pending){
+      submitted=result.pending;
+      if('text' in submitted)void respond(submitted);
+    }else{
+      submitted={};
+      // Slow speculative decode still in flight: serialize access to the
+      // same WASM runtime, retaining the most recent complete utterance.
+      if(decoding)submitted.samples=result.samples;
+      else probe(()=>result.samples,submitted);
+    }
   }
   async function open() {
     try {
@@ -134,18 +169,27 @@ export function startCall({onStatus, onWords, onStop, onMiss, onReady}) {
           } catch { stop('没能开启麦克风，请检查浏览器权限。'); }
           return;
         }
-        limit(120000,'对话已暂停，可以重听刚才的回应。');
-        try {
-          if (!data.text && (retrying || !onMiss)) return stop('这次没听清，点连续对话再试。');
-          retrying=!data.text;
-          const next=retrying ? await onMiss() : await onWords(data.text);
-          if (closed) return;
-          if (!next) return stop('');
-          // Let the speaker tail die out before opening the input again.
-          pause=setTimeout(listen,400);
-        } catch { stop('回应声没有播完，点「再听一遍」试试。'); }
+        const job=decoding;
+        decoding=undefined;
+        if(!job)return;
+        job.text=data.text||'';
+        if(job===submitted)await respond(job);
+        else if(submitted?.samples)probe(()=>submitted.samples,submitted);
       };
     } catch { stop('这里暂时无法连续对话，可以用单句语音。'); }
+  }
+  async function respond(data){
+    submitted=undefined;
+    limit(120000,'对话已暂停，可以重听刚才的回应。');
+    try {
+      if (!data.text && (retrying || !onMiss)) return stop('这次没听清，点连续对话再试。');
+      retrying=!data.text;
+      const next=retrying ? await onMiss() : await onWords(data.text);
+      if (closed) return;
+      if (!next) return stop('');
+      // Let the speaker tail die out before opening the input again.
+      pause=setTimeout(listen,195);
+    } catch { stop('回应声没有播完，点「再听一遍」试试。'); }
   }
   open();
   return stop;
