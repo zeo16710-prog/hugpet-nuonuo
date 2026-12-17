@@ -716,25 +716,27 @@ function EyeRoom() {
 function makeNonoReplies(bank, profiles, preference) {
   const cache = new Map(), next = new Map();
   let own, cancel, last, synth, warming;
-  const speech=()=>import('./speech/voice/sentences.mjs?v=2');
-  async function ready(context) {
+  const speech=()=>import('./speech/voice/sentences.mjs?v=3');
+  let phrases;
+  async function prime(){
     warming?.abort();
     const controller=warming=new AbortController();
-    const {signal}=controller;
+    try{
+      const {openPhrases}=await speech();
+      if(controller.signal.aborted||document.hidden||window.navigator?.connection?.saveData)return;
+      phrases??=openPhrases();
+      await phrases.fill(controller.signal);
+    }catch{} // Individual WAVs and live synthesis remain available.
+  }
+  async function ready(context) {
+    if(!warming||warming.signal.aborted)void prime();
+    const {signal}=warming;
     try {
       const {plan,synthesizer}=await speech();
       if(signal.aborted || document.hidden || context.state!=='running')return;
-      const id=preference();
-      // Prepare the short acknowledgement and opening phrases while listening.
-      const urls=[bank[id]?.hum[1],bank[id]?.tap[1],bank[id]?.rest[1],
-        ...plan('嗨，我是诺诺。想听个小故事，还是说说你那边的事？听得见呀，我在这儿。我在听。').map(p=>p.path)];
       if(!window.navigator?.connection?.saveData){
         synth??=synthesizer();
         synth.warm();
-      }
-      for(const url of urls){
-        if(signal.aborted || context.state==='closed')break;
-        if(url)await load(context,url,signal).catch(()=>{});
       }
     }catch{} // Playback can retry an individual resource when needed.
   }
@@ -764,9 +766,16 @@ function makeNonoReplies(bank, profiles, preference) {
   }
   async function load(ctx,url,signal) {
     if (cache.has(url)) return cache.get(url);
-    const res = await fetch(url,{signal});
-    if (!res.ok) throw Error('missing cue');
-    const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+    const packed=phrases?.read(url);
+    let buffer;
+    if(packed){
+      try{buffer=await ctx.decodeAudioData(packed);}catch{}
+    }
+    if(!buffer){
+      const res = await fetch(url,{signal});
+      if (!res.ok) throw Error('missing cue');
+      buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+    }
     if(cache.size>=24)cache.delete(cache.keys().next().value);
     cache.set(url,buffer);
     return buffer;
@@ -823,9 +832,8 @@ function makeNonoReplies(bank, profiles, preference) {
           source.start(ctx.currentTime+delay);
         });
         const short=()=>load(ctx,cue.url,request.signal).then(buffer=>output(buffer));
-        // Only a listening acknowledgement can replace words. Always speak an
-        // actual answer, question, suggestion, story, stop or help message.
-        if(!words || /^(?:嗯嗯，我在呢。|嗯嗯，你说。|嗯？你说。|嗯，我听着。|我在听呢。)$/.test(line)){
+        // Preserve the opening chime and toy sounds. Dialogue starts with words.
+        if(!words){
           await short();
         }else{
           const module=await speech().catch(error=>{
@@ -838,7 +846,7 @@ function makeNonoReplies(bank, profiles, preference) {
           }
           const {plan,styles,synthesizer}=module;
           if(!active())return abort();
-          const parts=plan(line),style=styles[cue.id];
+          const parts=plan(line.replace(/^嗯？(?=你说。$)/,'')),style=styles[cue.id];
           const buffers=cue.buffers||[];
           async function get(i){
             if(buffers[i])return buffers[i];
@@ -860,7 +868,7 @@ function makeNonoReplies(bank, profiles, preference) {
             arm(45000);
             // Synthesize the next sentence while the current one is audible.
             const pending=get(i);
-            if(i===0&&!buffers[i]&&!repeat){
+            if(tap&&i===0&&!buffers[i]&&!repeat){
               // Acknowledge a long fetch without adding a wait to a cache hit.
               // Never let an unavailable coo suppress the actual answer.
               if(!parts[i].path)playing=short().catch(()=>{});
@@ -871,7 +879,7 @@ function makeNonoReplies(bank, profiles, preference) {
                     cueTimer=setTimeout(()=>{
                       if(active())playing=short().catch(()=>{});
                       resolve();
-                    },tap?170:320);
+                    },170);
                   })]);
                 }finally{clearTimeout(cueTimer);}
               }
@@ -893,7 +901,7 @@ function makeNonoReplies(bank, profiles, preference) {
       start().catch(abort);
     });
   }
-  return {play,stop,close,prepare,ready};
+  return {play,stop,close,prepare,prime,ready};
 }
 window.hugpetReplies = makeNonoReplies(window.nonoCalls,nonoProfiles,()=>window.hugpetPreferredVoice);
 // Only deliberate taps on the live toy reach this handler. The sound shelf,
@@ -6615,7 +6623,7 @@ function reply(raw){
           return;
         }
         if (callButton.dataset.confirm !== 'yes') {
-          privacy.textContent = '请和家长确认后开麦。首次听写约 38 MB，开麦后会准备约 31 MB 的本机语音。';
+          privacy.textContent = '请和家长确认后开麦。首次听写约 38 MB，开麦后会准备约 36 MB 的本机语音。';
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
@@ -6630,6 +6638,7 @@ function reply(raw){
         delete callButton.dataset.confirm;
         window.speechSynthesis?.cancel();
         window.hugpetReplies.close();
+        void window.hugpetReplies.prime();
         window.__hugpetAudio?.pause();
         callButton.textContent = '停止';
         callButton.setAttribute('aria-pressed','true');

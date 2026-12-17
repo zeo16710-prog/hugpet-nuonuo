@@ -4,12 +4,33 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {segmenter} from '../speech/call.mjs';
 import {phones} from '../speech/voice/quick-phones.mjs';
-import {plan} from '../speech/voice/sentences.mjs';
+import {plan,openPhrases} from '../speech/voice/sentences.mjs';
 import {runInNewContext} from 'node:vm';
 
 const bytes=file=>readFileSync(new URL('../'+file,import.meta.url));
 const dict=JSON.parse(bytes('speech/voice/mandarin.json'));
 const html=bytes('index.html').toString();
+test('the streaming pack preserves every recording, including spoken acknowledgements',async t=>{
+  const buf=bytes('speech/voice/openings-v1.bin');
+  const stream=new ReadableStream({start(out){
+    for(let i=0;i<buf.length;i+=14731)out.enqueue(buf.subarray(i,i+14731));
+    out.close();
+  }});
+  t.mock.method(globalThis,'fetch',async()=>new Response(stream));
+  const pack=openPhrases();
+  await pack.fill(new AbortController().signal);
+  let count=0;
+  for(let i=0;i<buf.length;count++){
+    const name=buf.toString('ascii',i,i+16)+'.wav';
+    const packed=pack.read(name);
+    assert.deepEqual(Buffer.from(packed),bytes('speech/voice/clips/'+name));
+    i+=20+buf.readUInt32LE(i+16);
+  }
+  assert.ok(count>=30);
+  for(const line of ['嗯嗯，我在呢。','嗯嗯，你说。','嗯，我听着。','嗨，我是诺诺。','你的彩笔被拿走了。']){
+    assert.ok(pack.read(plan(line)[0].path));
+  }
+});
 test('quick Mandarin asset and tone boundaries match the runtime vocabulary',()=>{
   assert.equal(createHash('sha256').update(bytes('speech/voice/quick-zh.onnx')).digest('hex'),
     '5511d651b7840c0a93a6bbfd4afd070a2c7f39ca1ec3ff2ecd73191519bbb852');
