@@ -36,12 +36,15 @@ export function segmenter(rate) {
 export function startCall({onStatus, onWords, onStop, onMiss}) {
   const Audio=window.AudioContext || window.webkitAudioContext;
   let stream,context,processor,worker,source,collect,deadline,pause,closed=false;
-  let retrying=false;
+  let retrying=false,notice,received=false,heard=false;
+  const wechat=/MicroMessenger/i.test(navigator.userAgent||'');
+  const help=wechat?'请点微信右上角「…」，用 Safari 打开并允许麦克风。':'请在浏览器的网站设置中允许麦克风，再点开麦。';
   function stop(reason='连续对话已停止。') {
     if (closed) return;
     closed=true;
     clearTimeout(deadline);
     clearTimeout(pause);
+    clearTimeout(notice);
     collect=null;
     if (processor) processor.onaudioprocess=null;
     stream?.getTracks().forEach(t=>t.stop());
@@ -60,15 +63,27 @@ export function startCall({onStatus, onWords, onStop, onMiss}) {
     if (document.hidden || context.state!=='running' || !stream.active) return stop('麦克风已暂停，请重新开始。');
     stream.getAudioTracks().forEach(t=>t.enabled=true);
     collect=segmenter(context.sampleRate);
+    received=heard=false;
     onStatus('我在听，说完停一下就好。');
+    notice=setTimeout(()=>{
+      if(!closed&&collect&&!heard)onStatus(received?'麦克风已打开，声音太小，请靠近一点说。':'还没收到麦克风的声音。'+help);
+    },5500);
     limit(22000,'先休息一下吧，想聊时再点连续对话。');
   }
   function process(event) {
     if (!collect || closed) return;
-    const result=collect(event.inputBuffer.getChannelData(0).slice());
+    const samples=event.inputBuffer.getChannelData(0).slice();
+    if(!heard){
+      let power=0;
+      for(const v of samples)power+=v*v;
+      if(power>0)received=true;
+      if(power>samples.length*.000036){heard=true;onStatus('听到声音了，说完停一下。')}
+    }
+    const result=collect(samples);
     if (!result) return;
     if (result.error) return stop(result.error);
     collect=null;
+    clearTimeout(notice);
     stream.getAudioTracks().forEach(t=>t.enabled=false);
     onStatus('正在听刚才那句话…');
     limit(20000,'这次没能听清，点连续对话再试。');
@@ -80,7 +95,16 @@ export function startCall({onStatus, onWords, onStop, onMiss}) {
       context=new Audio();
       const resumed=context.resume();
       resumed.catch(()=>{});
-      onStatus('正在准备本机听写，首次约 38 MB…');
+      // Ask during the initiating tap. Keep the track disabled until the decoder is ready.
+      onStatus('请允许麦克风，准备好再说。');
+      const permitted=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false}).then(media=>{
+        if(closed){media.getTracks().forEach(t=>t.stop());return false}
+        stream=media;
+        stream.getAudioTracks().forEach(t=>t.enabled=false);
+        stream.getAudioTracks()[0].onended=()=>stop('麦克风已断开。'+help);
+        onStatus('正在准备本机听写，首次约 38 MB…');
+        return true;
+      }).catch(err=>{stop(err.name==='NotAllowedError'?'没有麦克风权限。'+help:'麦克风无法使用。'+help);return false});
       limit(180000,'听写模型还没准备好，请检查网络后重试。');
       worker=new Worker(new URL('./recognizer.mjs?v=5',import.meta.url),{type:'module'});
       worker.onerror=()=>stop('本机听写暂时不可用，可以用单句语音。');
@@ -93,12 +117,8 @@ export function startCall({onStatus, onWords, onStop, onMiss}) {
         if (data.error) return stop('本机听写暂时不可用，可以用单句语音。');
         if (data.ready) {
           try {
-            onStatus('请允许使用麦克风。');
             limit(30000,'没有开启麦克风。');
-            const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
-            if (closed) return media.getTracks().forEach(t=>t.stop());
-            stream=media;
-            stream.getAudioTracks()[0].onended=()=>stop('麦克风已断开。');
+            if(!await permitted||closed)return;
             await resumed;
             if (closed) return;
             source=context.createMediaStreamSource(stream);

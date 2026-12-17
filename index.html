@@ -6344,14 +6344,27 @@ function reply(raw){
       replay.onclick = () => {
         if (!hasVoiceActivity()) speakListeningLine(lastLine);
       };
+      const mobileVoice = /iPhone|iPad|iPod|MicroMessenger/i.test(navigator.userAgent||'') || new URLSearchParams(location.search).get('talk')==='1';
+      const wechat = /MicroMessenger/i.test(navigator.userAgent||'');
       let callModule;
+      function mobileMic(){
+        if(!mobileVoice||activeCall||input.value.trim())return;
+        if(callButton.hidden){
+          mic.querySelector('small').textContent='请用 Safari 打开并允许麦克风';
+          status.textContent=wechat?'微信没有开放录音。点右上角「…」，选择在浏览器打开。':'这个浏览器暂时无法连续开麦，请用 Safari 打开。';
+          return;
+        }
+        const ready=callButton.dataset.confirm==='yes';
+        mic.querySelector('strong').textContent=ready?'同意并开麦':'和诺诺连续对话';
+        mic.querySelector('small').textContent=ready?'说一句，诺诺回一句':'本机听写，点这里准备';
+      }
       function resetCallButton() {
         callButton.textContent = '连续对话';
         callButton.setAttribute('aria-pressed','false');
         privacy.textContent = normalPrivacy;
         find('.casual-sheet')?.classList.remove('is-calling');
         audio.disabled = replay.disabled = false;
-        resetVoiceButton();
+        resetVoiceButton();mobileMic();
       }
       callButton.onclick = async () => {
         if (activeCall) return activeCall.stop();
@@ -6368,16 +6381,17 @@ function reply(raw){
           status.textContent = '说“不聊了”或点停止就能关麦。';
           callButton.disabled = true;
           try {
-            callModule = await import('./speech/call.mjs?v=10');
+            callModule = await import('./speech/call.mjs?v=11');
             if (document.hidden || !input.isConnected) return;
             callButton.textContent = '开麦聊天';
-            callButton.dataset.confirm = 'yes';
+            callButton.dataset.confirm = 'yes';mobileMic();
           } catch { status.textContent = '暂时无法准备连续对话，请检查网络。'; }
           finally { callButton.disabled = false; }
           return;
         }
         delete callButton.dataset.confirm;
         window.speechSynthesis.cancel();
+        if(mobileVoice)speakListeningLine('嗯，我在。');
         callButton.textContent = '停止';
         callButton.setAttribute('aria-pressed','true');
         audio.disabled = replay.disabled = true;
@@ -6390,7 +6404,7 @@ function reply(raw){
           if (!valid()) return;
           status.textContent = message;
           mic.querySelector('strong').textContent = message.startsWith('我在听') ? '诺诺在听' : '连续对话中';
-          mic.querySelector('small').textContent = '点这里停止';
+          mic.querySelector('small').textContent = message.startsWith('听到声音')?'听到了，说完停一下':'点这里停止';
           mic.setAttribute('aria-pressed','true');
         }
         call.stop = callModule.startCall({
@@ -6451,11 +6465,20 @@ function reply(raw){
       };
       mic.onclick = () => {
         if (activeCall) return activeCall.stop();
+        if(mobileVoice&&!input.value.trim()){
+          if(callButton.hidden){mobileMic();return}
+          callButton.click();return
+        }
         listen(input, status, 'chatText', words => advance(words, null, true));
       };
+      if(mobileVoice){
+        mobileMic();
+        if(!callButton.hidden&&readAloud)callButton.click();
+      }
       input.addEventListener('input', () => {
         interruptForTyping();
         mic.querySelector('small').textContent = voiceHint(input);
+        if(mobileVoice){if(input.value.trim())resetVoiceButton();else mobileMic()}
       });
       input.addEventListener('pointerdown', interruptForTyping);
       input.onkeydown = event => {
@@ -8904,5 +8927,17 @@ window.hugpetBook = (() => {
   document.addEventListener('click',centerSelectedStudioChoice);
 })();
 </script>
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=v77-mobile-detail-polish').catch(console.error)}</script></body>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=v77-mobile-detail-polish').catch(console.error)}</script><script>
+if(new URLSearchParams(location.search).get('talk')==='1'){
+  let start=Date.now(),opened=false;
+  const launch=setInterval(()=>{
+    const chat=document.querySelector('.casual-open');
+    if(chat){clearInterval(launch);chat.click();return}
+    if(Date.now()-start>9000){clearInterval(launch);return}
+    const entry=document.querySelector('.home-feature.reflect');
+    if(entry&&!opened){opened=true;entry.click()}
+  },100)
+}
+</script>
+</body>
 </html>
