@@ -1113,6 +1113,44 @@ test('spoken nicknames stay with the observed animal and expire with the topic',
   assert.equal(sharingTurn('我给他起了个名字叫球球'),null);
 });
 
+test('a spoken name correction belongs to the animal, including after a second correction',async()=>{
+  assert.match(sharingTurn('火今天在公园里遇到一只小松鼠').reply,/松鼠/);
+  assert.equal(sharingTurn('火在草地上烧起来了'),null);
+  assert.equal(sharingTurn('火车上有一只小松鼠'),null);
+  const d=dialogue();
+  await d.send('我今天在公园里遇到一只小松鼠');
+  await d.send('我给他取了个名字叫果果');
+  assert.match(await d.send('你听错了，是果果，不是哥哥'),/果果/);
+  assert.match(await d.send('不对，不叫果果，叫点点'),/点点/);
+  assert.match(await d.send('他现在叫什么呀'),/小松鼠.*点点/);
+  assert.match(await d.send('我又给她改了个名字叫小圆'),/小圆/);
+  assert.match(await d.send('你还记得它叫什么名字吗'),/小松鼠.*小圆/);
+  assert.match(await d.send('我说的是小圆不是小园'),/小圆/);
+  await d.send('我今天在花园里发现了一只小蜗牛');
+  await d.send('我给它取了个名字叫小豆子');
+  assert.match(await d.send('它不是叫小豆子是叫小米'),/小米/);
+  assert.match(sharingTurn('他不是较小豆子是叫小米',{animal:'小蜗牛',nickname:'小豆子'}).reply,/蜗牛叫小米/);
+  assert.doesNotMatch(await d.send('它叫什么'),/小圆|小豆子/);
+  const prior={animal:'小蜗牛',nickname:'小米'};
+  for(const text of ['我说的是明天不是今天','我不叫小米叫小雨','我说的是小米不是我','不叫爸爸叫老师','它在树下不是在草地上吗']){
+    assert.equal(sharingTurn(text,prior),null,text);
+  }
+  assert.equal(sharingTurn('不是叫小米是叫小鱼'),null);
+});
+
+test('an uncertain sighting can be named without inventing the animal or repeating garbled speech',async()=>{
+  const d=dialogue();
+  for(const word of ['小眗牛','小壁虎']){
+    const line=await d.send('我今天在花园里发现了一只'+word);
+    assert.match(line,/你发现它/);
+    assert.doesNotMatch(line,/眗|蜗牛/);
+    assert.match(await d.send('我给他起了个名字叫小豆子'),/小豆子/);
+    await d.send('他不是较小豆子是叫小米');
+    assert.match(await d.send('你还记得它叫什么名字吗'),/小米/);
+  }
+  assert.equal(sharingTurn('我给它取了个名字叫米粒'),null);
+});
+
 test('screen spoken model output before saving it or asking a second question',async()=>{
   const answers=['你在看什么呢？','哦，天上的云。它像什么？','云变样了。我刚才也看到过。','这朵云很长。你喜欢这个 cloud 吗？'];
   const d=dialogue({localAIEnabled:()=>true,localAI:{ready:true},localMemories:()=>[],

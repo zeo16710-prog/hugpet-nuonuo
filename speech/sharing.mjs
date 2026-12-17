@@ -11,8 +11,18 @@ const normalize = name => name === '其自行车' ? '骑自行车' : name;
 // In Mandarin speech 他/她/它 sound the same. Resolve them only after the
 // child has introduced an animal, and never treat its nickname as the child.
 function observation(s, previous) {
+  // Only disambiguate a first-person sound in a complete sighting sentence.
+  s = s.replace(/^[火或](?=(?:今天|刚才)?在)/,'我');
   const found = /^(?:今天|刚才)?我(?:今天|刚才)?(?:在(?:花园|公园|院子|草丛|草地|路边|树下|窗台)(?:里|上)?)?(?:发现|看见|看到|遇到)了?一(?:只|条)(小?(?:蜗牛|兔子|松鼠|乌龟|蚂蚁|蝴蝶|猫咪|猫|狗|鸟|鱼|瓢虫|青蛙|蜻蜓|刺猬))$/.exec(s);
   if (found) return {reply:'你发现了' + found[1] + '呀！它在做什么呢？',facts:{sharing:{animal:found[1]}}};
+  // A classifier can survive even if the species was mistranscribed. Leave
+  // the species unspecified. A later explicit name can still be understood.
+  if (/^(?:今天|刚才)?我(?:今天|刚才)?(?:在[\u4e00-\u9fff]{1,6})?(?:发现|看见|看到|遇到)了?一只小[\u4e00-\u9fff]{1,3}$/.test(s)) {
+    return {reply:'你发现它的时候，它在做什么呢？',facts:{sharing:{unidentified:true}}};
+  }
+  if (previous?.unidentified && /^[我火或]给[它他她](?:起|取)了(?:一)?个名字叫[\u4e00-\u9fff]{1,5}$/.test(s)) {
+    previous={animal:'它'};
+  }
   if (!previous?.animal) return null;
   const {animal,nickname} = previous;
   const subject = nickname || animal;
@@ -22,9 +32,23 @@ function observation(s, previous) {
   if (previous.place && /^(?:你还?记得)?[它他她]在哪(?:儿|里)?[吗么]?$/.test(s)) {
     return say('你说' + subject + '在' + previous.place + '。');
   }
-  const named = /^我给[它他她](?:起|取)了(?:一)?个名字叫([\u4e00-\u9fff]{1,5})$/.exec(s);
-  if (named) return say(animal + '有名字啦，叫' + named[1] + '！',{nickname:named[1]});
-  if (/^(?:你还?记得)?[它他她]叫什么(?:名字)?[吗么]?$/.test(s)) {
+  const named = /^[我火或](?:又|重新)?给[它他她](?:起|取|改|换)了(?:一)?个名字叫([\u4e00-\u9fff]{1,5})$/.exec(s);
+  if (named) return say(nickname ? '好，' + animal + '现在叫' + named[1] + '。' :
+    animal + '有名字啦，叫' + named[1] + '！',{nickname:named[1]});
+  // Unmarked corrections need an explicit link to the last name. Do not
+  // interpret "我说的是明天不是今天" or a child's own name as a rename.
+  if (nickname) {
+    const correction = s.replace(/^(?:不对[啊呀]?|你听错了|我说错了)/,'');
+    const oldFirst = /^(?:[他她它])?不(?:是)?[叫较]([\u4e00-\u9fff]{1,5}?)是?叫([\u4e00-\u9fff]{1,5})$/.exec(correction);
+    const newFirst = /^(?:我说的是|是|[他她它]叫)([\u4e00-\u9fff]{1,5}?)不(?:是叫|是|叫)([\u4e00-\u9fff]{1,5})$/.exec(correction);
+    const oldName = oldFirst?.[1] || newFirst?.[2];
+    const nextName = oldFirst?.[2] || newFirst?.[1];
+    if ((oldName===nickname || nextName===nickname) &&
+        ![oldName,nextName].some(name=>/^(?:我|你|他|她|它|自己|别人)$/.test(name))) {
+      return say('哦，' + animal + '叫' + nextName + '。',{nickname:nextName});
+    }
+  }
+  if (/^(?:你还?记得)?[它他她](?:现在)?叫什么(?:名字)?[吗么]?$/.test(s)) {
     return say(nickname ? '你给' + animal + '起的名字是' + nickname + '。' : '我记得你说的是' + animal + '，名字还没听到。');
   }
   const moving = /^[它他她](爬|跑|飞|游|走|跳)[得的](很|特别|好|有点)(快|慢|高|远)$/.exec(s);
