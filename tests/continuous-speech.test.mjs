@@ -590,6 +590,12 @@ test('spoken controls respect quotations and negatives',()=>{
   assert.equal(spokenControl('我没听清楚你再说一遍好不好'),'repeat');
   assert.equal(spokenControl('那你说慢一点好不好'),'slow');
   assert.equal(spokenControl('等一下我还没讲完呢'),'hold');
+  assert.equal(spokenControl('先别急等我想一下'),'hold');
+  assert.equal(spokenControl('不对呀我还没说完'),'hold');
+  assert.equal(spokenControl('你再说慢一点好吗'),'slow');
+  assert.equal(spokenControl('我不想接着说了'),'stop');
+  assert.equal(spokenControl('他跟我说我不想接着说了'),'');
+  assert.equal(spokenControl('不对呀我还没说完他就跑了'),'');
   assert.equal(spokenControl('不要再说一遍'),'');
 });
 test('a spoken topic reset keeps the call local and lets the voice loop speak exactly once', async()=>{
