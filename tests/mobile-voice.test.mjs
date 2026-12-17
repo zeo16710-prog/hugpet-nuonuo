@@ -7,7 +7,10 @@ for (const marker of ['navigator.mediaDevices?.getUserMedia','window.MediaRecord
 }
 assert.match(html, /appleMobile \|\| safari \|\| browserSpeechFailed/);
 assert.match(html, /form\.append\('audio', blob/);
-assert.match(html, /speechSynthesis\.resume/);
+const responses = html.slice(html.indexOf('function speakListeningLine('),html.indexOf('function collectSpokenWords('));
+assert.match(responses, /hugpetReplies\.play/);
+assert.doesNotMatch(responses, /SpeechSynthesisUtterance|speechSynthesis\.speak/);
+assert.match(html, /makeNonoReplies\(window\.nonoCalls,nonoProfiles,\(\)=>window\.hugpetPreferredVoice\)/);
 assert.match(html, /response\.status === 408 \|\| response\.status === 429 \|\| response\.status >= 500/);
 assert.match(html, /window\.addEventListener\('pagehide', handleVoicePageHide\)/);
 assert.match(html, /document\.addEventListener\('visibilitychange', handleVoiceVisibility\)/);

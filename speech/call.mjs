@@ -33,7 +33,7 @@ export function segmenter(rate) {
 }
 
 // The recognizer stays warm between turns. No microphone samples leave this device.
-export function startCall({onStatus, onWords, onStop, onMiss}) {
+export function startCall({onStatus, onWords, onStop, onMiss, onReady}) {
   const Audio=window.AudioContext || window.webkitAudioContext;
   let stream,context,processor,worker,source,collect,deadline,pause,closed=false;
   let retrying=false,notice,received=false,heard=false;
@@ -121,6 +121,10 @@ export function startCall({onStatus, onWords, onStop, onMiss}) {
             if(!await permitted||closed)return;
             await resumed;
             if (closed) return;
+            // Use the audio session opened by the tap. Keep capture disabled
+            // through the greeting so the toy cannot answer its own sound.
+            if (onReady && !await onReady(context)) return stop('诺诺的声音没能播放，请重新开麦。');
+            if (closed) return;
             source=context.createMediaStreamSource(stream);
             processor=context.createScriptProcessor(2048,1,1);
             processor.onaudioprocess=process;
@@ -139,7 +143,7 @@ export function startCall({onStatus, onWords, onStop, onMiss}) {
           if (!next) return stop('');
           // Let the speaker tail die out before opening the input again.
           pause=setTimeout(listen,400);
-        } catch { stop('朗读没有完成，点「再听一遍」试试。'); }
+        } catch { stop('回应声没有播完，点「再听一遍」试试。'); }
       };
     } catch { stop('这里暂时无法连续对话，可以用单句语音。'); }
   }

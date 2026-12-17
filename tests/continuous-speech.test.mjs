@@ -20,7 +20,7 @@ test('brief mic checks and conversational openings do not replace a child’s st
   const d=dialogue({localAIEnabled:()=>true,localAI:{ready:true},askLocalAI:async()=>{throw Error('offline')}});
   await d.send('他拿走了我的彩笔');
   await d.send('他答应还给我了');
-  for (const s of ['喂喂，听得见吗','未未听得见吗','会为你能听见我的声音吗','你听见我在说什么了吗','我说话你听得到吗','你能听见我的声音吗','你听清楚了没']) {
+  for (const s of ['喂喂，听得见吗','未未听得见吗','会为你能听见我的声音吗','未为你能听见我的声音吗','你听见我在说什么了吗','我说话你听得到吗','你能听见我的声音吗','你听清楚了没']) {
     assert.match(await d.send(s),/^听得见呀/,s);
     assert.equal(d.collectSpokenWords(s,'我还没').pending,'我还没');
   }
